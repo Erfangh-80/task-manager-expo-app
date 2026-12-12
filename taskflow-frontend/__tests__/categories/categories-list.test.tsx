@@ -5,8 +5,10 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
 import { CategoriesScreen } from "../../src/features/categories/screens/CategoriesScreen";
+import { lightColors, radii, spacing } from "../../src/theme/tokens";
 import type {
   Category,
   CategoryListResponse,
@@ -59,6 +61,13 @@ function renderScreen() {
   return render(<CategoriesScreen />, { wrapper: I18nProvider });
 }
 
+function flattenedPressableStyle(testID: string) {
+  const style = screen.getByTestId(testID).props.style;
+  return StyleSheet.flatten(
+    typeof style === "function" ? style({ pressed: false }) : style,
+  );
+}
+
 beforeEach(() => {
   Object.values(mockApi).forEach((fn) => fn.mockReset());
 });
@@ -78,6 +87,32 @@ describe("CategoriesScreen", () => {
     expect(mockApi.list).toHaveBeenCalledWith(
       { q: undefined, limit: 50 },
       expect.anything(),
+    );
+  });
+
+  it("matches task cards with a clear category and task-count hierarchy", async () => {
+    mockApi.list.mockResolvedValueOnce({
+      items: [category("cat-1", "Work", "#0F766E", 3)],
+      nextCursor: null,
+    });
+
+    await renderScreen();
+    await waitFor(() => expect(screen.getByText("Work")).toBeTruthy());
+
+    const card = screen.getByTestId("category-row-card-cat-1");
+    expect(StyleSheet.flatten(card.props.style)).toMatchObject({
+      backgroundColor: lightColors.surface,
+      borderColor: lightColors.border,
+      borderRadius: radii.lg,
+      paddingHorizontal: spacing.sm,
+    });
+    expect(flattenedPressableStyle("category-task-count-cat-1")).toMatchObject({
+      backgroundColor: lightColors.primarySoft,
+      borderColor: lightColors.primaryMuted,
+      minHeight: 48,
+    });
+    expect(screen.getByTestId("category-task-count-cat-1").props.accessibilityRole).toBe(
+      "button",
     );
   });
 

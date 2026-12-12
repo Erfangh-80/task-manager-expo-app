@@ -1,9 +1,12 @@
-import { render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 import { afterEach, describe, expect, it, jest } from "@jest/globals";
 
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { TaskRow } from "../../src/features/tasks/components/TaskRow";
 import type { Task } from "../../src/features/tasks/types";
+import { ThemeProvider } from "../../src/theme/ThemeProvider";
+import { darkColors, lightColors } from "../../src/theme/tokens";
 
 const baseTask: Task = {
   id: "task-1",
@@ -20,19 +23,72 @@ const baseTask: Task = {
   deletedAt: null,
 };
 
-async function renderRow(task: Task, timeZone?: string) {
+async function renderRow(
+  task: Task,
+  timeZone?: string,
+  theme: "light" | "dark" = "light",
+  onPress = jest.fn(),
+) {
   return render(
-    <TaskRow
-      task={task}
-      timeZone={timeZone}
-      onPress={jest.fn()}
-    />,
-    { wrapper: I18nProvider },
+    <ThemeProvider initialMode={theme}>
+      <I18nProvider>
+        <TaskRow task={task} timeZone={timeZone} onPress={onPress} />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+}
+
+function flattenedStyle(testID: string) {
+  const style = screen.getByTestId(testID).props.style;
+  return StyleSheet.flatten(
+    typeof style === "function" ? style({ pressed: false }) : style,
   );
 }
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe("TaskRow", () => {
+  it("keeps task details readable in a directional card with category accents", async () => {
+    const onPress = jest.fn();
+    const task: Task = {
+      ...baseTask,
+      categoryIds: ["cat-work"],
+      categories: [{ id: "cat-work", name: "Work", color: "#0F766E" }],
+    };
+
+    await renderRow(task, undefined, "light", onPress);
+
+    expect(screen.getByText("Review the release")).toBeTruthy();
+    expect(screen.getByTestId("task-row-task-1").props.accessibilityLabel).toContain(
+      "برای انجام",
+    );
+    expect(screen.getByText("متوسط")).toBeTruthy();
+    expect(screen.getByText(/سررسید/)).toBeTruthy();
+    expect(screen.getByText("Work")).toBeTruthy();
+    expect(flattenedStyle("task-row-title-line-task-1").flexDirection).toBe("row-reverse");
+    expect(screen.getByTestId("task-category-dot-cat-work")).toHaveStyle({
+      backgroundColor: "#0F766E",
+    });
+
+    await fireEvent.press(screen.getByTestId("task-row-task-1"));
+    expect(onPress).toHaveBeenCalledWith("task-1");
+  });
+});
+
+describe("TaskRow theme", () => {
+  it.each([
+    ["light", lightColors],
+    ["dark", darkColors],
+  ] as const)("uses semantic card surfaces in %s mode", async (mode, colors) => {
+    await renderRow(baseTask, undefined, mode);
+
+    expect(flattenedStyle("task-row-task-1")).toMatchObject({
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+    });
+  });
 });
 
 describe("TaskRow overdue date", () => {

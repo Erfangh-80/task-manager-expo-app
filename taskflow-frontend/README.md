@@ -46,9 +46,12 @@ EXPO_PUBLIC_API_BASE_URL=https://api.example.com
 ```
 
 A loopback URL configured for web is ignored in favor of same-origin requests;
-this avoids making a user's browser call its own machine. `localhost` on a
-physical phone means the phone itself, not the development computer. Use the
-computer's LAN IP for a physical device.
+this avoids making a user's browser call its own machine. For native apps, an
+Android emulator's configured loopback host is redirected to `10.0.2.2` with
+its port preserved. A physical device fails fast if its configured API URL is a
+loopback address; use the development computer's reachable LAN IP instead.
+`localhost` on a physical phone means the phone itself, not the development
+computer.
 
 `EXPO_PUBLIC_*` variables are inlined into the client bundle at build time.
 They are public values and must never contain secrets. `.env` is ignored by Git.
@@ -63,9 +66,12 @@ The optional Metro proxy target is server-side configuration and is not inlined.
 4. Start Expo with `npm start` and scan the QR code with Expo Go. The Metro
    console prints `[taskflow-frontend] API base URL: ...`; confirm it points at
    the computer's LAN IP with port `3000`.
-5. If the derived URL is wrong (for example when using `expo start --tunnel`),
+5. If Expo has no usable LAN host (for example when using `expo start --tunnel`),
    set `EXPO_PUBLIC_API_BASE_URL` to the computer's reachable LAN URL, restart
-   Expo with `npx expo start -c`, and confirm the logged URL again.
+   Expo with `npx expo start -c`, and confirm the logged URL again. A physical
+   device now fails fast instead of silently using its own `localhost`; Android
+   emulators use `10.0.2.2` and iOS simulators use `localhost` when Metro does
+   not provide a host.
 
 
 ## Authentication storage

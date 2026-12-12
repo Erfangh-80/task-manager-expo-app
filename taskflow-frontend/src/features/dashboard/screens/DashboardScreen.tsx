@@ -1,7 +1,9 @@
-import { useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   ActivityIndicator,
+  BackHandler,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -268,6 +270,7 @@ export function DashboardScreen() {
   const name = state.user?.displayName ?? state.user?.email ?? "";
   const email = state.user?.email ?? "";
   const initial = name.trim().charAt(0) || "T";
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const openTasks = useCallback(() => {
     router.push("/(app)/tasks");
@@ -285,12 +288,54 @@ export function DashboardScreen() {
     [router],
   );
 
+  const toggleAccountMenu = useCallback(() => {
+    setAccountMenuOpen((open) => !open);
+  }, []);
+  const dismissAccountMenu = useCallback(() => {
+    setAccountMenuOpen(false);
+  }, []);
+  const handleLogout = useCallback(() => {
+    dismissAccountMenu();
+    void logout();
+  }, [dismissAccountMenu, logout]);
+
   useFocusEffect(
     useCallback(() => {
       void refresh();
       return cancel;
     }, [cancel, refresh]),
   );
+
+  useEffect(() => {
+    if (!accountMenuOpen) {
+      return undefined;
+    }
+
+    const backSubscription = BackHandler.addEventListener(
+      "hardwareBackPress",
+      () => {
+        dismissAccountMenu();
+        return true;
+      },
+    );
+
+    if (Platform.OS !== "web" || typeof window === "undefined") {
+      return () => backSubscription.remove();
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dismissAccountMenu();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      backSubscription.remove();
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [accountMenuOpen, dismissAccountMenu]);
 
   return (
     <View
@@ -299,7 +344,30 @@ export function DashboardScreen() {
     >
       <View style={[styles.topBar, rowDirectionStyle(isRtl)]}>
         <Brand />
-        <LanguageSwitch />
+        <View
+          testID="home-header-actions"
+          style={[styles.topActions, rowDirectionStyle(isRtl)]}
+        >
+          <LanguageSwitch />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("dashboard.accountMenu")}
+            accessibilityState={{ expanded: accountMenuOpen }}
+            testID="home-account-menu-trigger"
+            onPress={toggleAccountMenu}
+            style={({ pressed }) => [
+              styles.accountMenuTrigger,
+              accountMenuOpen && styles.accountMenuTriggerOpen,
+              pressed && styles.accountMenuTriggerPressed,
+            ]}
+          >
+            <Icon
+              name="user"
+              color={accountMenuOpen ? theme.colors.primary : theme.colors.foregroundMuted}
+              size={20}
+            />
+          </Pressable>
+        </View>
       </View>
 
       {summary ? (
@@ -317,8 +385,14 @@ export function DashboardScreen() {
           }
         >
           <View style={styles.inner}>
-            <View style={styles.hero}>
-              <Text style={[styles.title, textDirectionStyle(isRtl)]}>
+            <View
+              testID="dashboard-hero"
+              style={[styles.hero, isRtl && styles.heroRtl]}
+            >
+              <Text
+                testID="dashboard-greeting"
+                style={[styles.title, textDirectionStyle(isRtl)]}
+              >
                 {name ? t("dashboard.greeting", { name }) : t("auth.home.welcome")}
               </Text>
               <Text style={[styles.subtitle, textDirectionStyle(isRtl)]}>
@@ -396,39 +470,6 @@ export function DashboardScreen() {
               onPress={openCategories}
             />
 
-            <View style={styles.accountCard}>
-              <View style={[styles.identity, rowDirectionStyle(isRtl)]}>
-                <View
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  style={styles.avatar}
-                >
-                  <Text style={styles.avatarText}>{initial}</Text>
-                </View>
-                <View style={styles.identityText}>
-                  {name ? (
-                    <Text
-                      testID="home-signed-in-as"
-                      style={[styles.name, textDirectionStyle(isRtl)]}
-                    >
-                      {t("auth.home.signedInAs", { name })}
-                    </Text>
-                  ) : null}
-                  {email ? (
-                    <Text style={[styles.email, textDirectionStyle(isRtl)]}>
-                      {email}
-                    </Text>
-                  ) : null}
-                </View>
-              </View>
-
-              <SubmitButton
-                label={t("auth.logout")}
-                onPress={() => void logout()}
-                variant="secondary"
-                testID="home-logout"
-              />
-            </View>
           </View>
         </ScrollView>
       ) : status === "error" ? (
@@ -436,6 +477,83 @@ export function DashboardScreen() {
       ) : (
         <DashboardLoading />
       )}
+
+      {accountMenuOpen ? (
+        <View
+          accessibilityViewIsModal
+          testID="home-account-menu-layer"
+          style={styles.accountMenuLayer}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("dashboard.dismissAccountMenu")}
+            testID="home-account-menu-dismiss"
+            onPress={dismissAccountMenu}
+            style={styles.accountMenuDismiss}
+          />
+          <View
+            accessibilityRole="menu"
+            accessibilityLabel={t("more.account.title")}
+            testID="home-account-menu"
+            style={[
+              styles.accountMenu,
+              {
+                top: insets.top + spacing.lg + layout.minTouchTarget + spacing.sm,
+                left: isRtl ? spacing.xl : undefined,
+                right: isRtl ? undefined : spacing.xl,
+              },
+            ]}
+          >
+            <Text style={[styles.menuTitle, textDirectionStyle(isRtl)]}>
+              {t("more.account.title")}
+            </Text>
+            <View style={[styles.menuIdentity, rowDirectionStyle(isRtl)]}>
+              <View
+                accessibilityElementsHidden
+                importantForAccessibility="no-hide-descendants"
+                style={styles.avatar}
+              >
+                <Text style={styles.avatarText}>{initial}</Text>
+              </View>
+              <View style={styles.menuIdentityText}>
+                {name ? (
+                  <Text
+                    testID="home-menu-signed-in-as"
+                    style={[styles.name, textDirectionStyle(isRtl)]}
+                  >
+                    {t("auth.home.signedInAs", { name })}
+                  </Text>
+                ) : null}
+                {email ? (
+                  <Text
+                    numberOfLines={2}
+                    style={[styles.email, textDirectionStyle(isRtl)]}
+                  >
+                    {email}
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <View style={styles.menuDivider} />
+            <Pressable
+              accessibilityRole="menuitem"
+              accessibilityLabel={t("auth.logout")}
+              testID="home-menu-logout"
+              onPress={handleLogout}
+              style={({ pressed }) => [
+                styles.menuLogout,
+                rowDirectionStyle(isRtl),
+                pressed && styles.menuLogoutPressed,
+              ]}
+            >
+              <Icon name="logout" color={theme.colors.destructive} size={20} />
+              <Text style={[styles.menuLogoutLabel, textDirectionStyle(isRtl)]}>
+                {t("auth.logout")}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -444,6 +562,7 @@ function createStyles(colors: ColorTokens) {
   return StyleSheet.create({
     root: {
       flex: 1,
+      position: "relative",
       backgroundColor: colors.background,
     },
     topBar: {
@@ -452,6 +571,28 @@ function createStyles(colors: ColorTokens) {
       gap: spacing.md,
       paddingHorizontal: spacing.xl,
       paddingVertical: spacing.lg,
+    },
+    topActions: {
+      alignItems: "center",
+      gap: spacing.sm,
+      flexShrink: 0,
+    },
+    accountMenuTrigger: {
+      width: layout.minTouchTarget,
+      height: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surface,
+    },
+    accountMenuTriggerOpen: {
+      borderColor: colors.primaryMuted,
+      backgroundColor: colors.primarySoft,
+    },
+    accountMenuTriggerPressed: {
+      opacity: 0.76,
     },
     content: {
       flexGrow: 1,
@@ -467,6 +608,9 @@ function createStyles(colors: ColorTokens) {
     hero: {
       gap: spacing.sm,
       alignItems: "flex-start",
+    },
+    heroRtl: {
+      alignItems: "flex-end",
     },
     title: {
       ...typography.title,
@@ -623,19 +767,68 @@ function createStyles(colors: ColorTokens) {
       ...typography.label,
       color: colors.destructive,
     },
-    accountCard: {
-      gap: spacing.xxl,
-      padding: spacing.xxl,
-      backgroundColor: colors.surface,
+    accountMenuLayer: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      zIndex: 100,
+      elevation: 100,
+    },
+    accountMenuDismiss: {
+      position: "absolute",
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+      backgroundColor: "transparent",
+    },
+    accountMenu: {
+      position: "absolute",
+      width: 280,
+      gap: spacing.md,
+      padding: spacing.lg,
+      backgroundColor: colors.surfaceElevated,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radii.xxl,
       borderCurve: "continuous",
-      boxShadow: shadows.card,
+      boxShadow: shadows.elevated,
+      zIndex: 1,
+      elevation: 2,
     },
-    identity: {
+    menuTitle: {
+      ...typography.label,
+      color: colors.foregroundMuted,
+    },
+    menuIdentity: {
       alignItems: "center",
-      gap: spacing.lg,
+      gap: spacing.md,
+    },
+    menuIdentityText: {
+      flex: 1,
+      minWidth: 0,
+      gap: spacing.xs,
+    },
+    menuDivider: {
+      height: 1,
+      backgroundColor: colors.border,
+    },
+    menuLogout: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radii.md,
+    },
+    menuLogoutPressed: {
+      backgroundColor: colors.surfaceMuted,
+    },
+    menuLogoutLabel: {
+      ...typography.label,
+      fontWeight: "700",
+      color: colors.destructive,
     },
     avatar: {
       width: 48,
@@ -649,10 +842,6 @@ function createStyles(colors: ColorTokens) {
       color: colors.primary,
       fontSize: 20,
       fontWeight: "800",
-    },
-    identityText: {
-      flex: 1,
-      gap: spacing.xs,
     },
     name: {
       ...typography.body,

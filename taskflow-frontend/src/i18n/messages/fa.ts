@@ -60,6 +60,8 @@ export const fa: Messages = {
   "auth.home.subtitle": "شما وارد شده‌اید.",
   "auth.home.signedInAs": "واردشده به‌عنوان {name}",
   "dashboard.greeting": "دوباره خوش آمدید، {name}",
+  "dashboard.accountMenu": "منوی حساب کاربری",
+  "dashboard.dismissAccountMenu": "بستن منوی حساب کاربری",
   "dashboard.metricsTitle": "نمای کلی کارها",
   "dashboard.metrics.total": "همه کارها",
   "dashboard.metrics.completed": "انجام‌شده",

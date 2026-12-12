@@ -1,4 +1,5 @@
 import Constants from "expo-constants";
+import { isDevice } from "expo-device";
 import { Platform } from "react-native";
 
 const DEFAULT_API_PORT = 3000;
@@ -68,6 +69,13 @@ function isTunnelHost(hostname: string): boolean {
   );
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  const plain = normalized.replace(/^\[|\]$/g, "");
+
+  return LOOPBACK_HOSTS.has(normalized) || LOOPBACK_HOSTS.has(plain);
+}
+
 /**
  * Derives the API URL from the Metro host in Expo Go. A physical device loads
  * the app from the development computer's LAN address (for example
@@ -81,7 +89,7 @@ export function resolveExpoDevApiBaseUrl(
 ): string | null {
   const hostname = extractHostname(hostUri);
 
-  if (!hostname || isTunnelHost(hostname)) {
+  if (!hostname || isTunnelHost(hostname) || isLoopbackHostname(hostname)) {
     return null;
   }
 
@@ -95,20 +103,26 @@ export interface ApiBaseUrlOptions {
   devHostUri?: string | null;
   /** Overrides the development-build check in tests. */
   isDev?: boolean;
+  /** Overrides Expo Device.isDevice in tests. */
+  isDevice?: boolean;
 }
 
 /**
  * Resolves the TaskFlow API base URL.
  *
  * Priority:
- * 1. A non-loopback `EXPO_PUBLIC_API_BASE_URL` when set (required for a
- *    separate production API host, tunnels, or a non-default API port/host).
+ * 1. `EXPO_PUBLIC_API_BASE_URL` when set. Web loopback values are ignored,
+ *    Android-emulator loopback values are mapped to 10.0.2.2, and physical
+ *    devices reject loopback values. Use an explicit URL for a separate API
+ *    host, tunnels, or a non-default API port/host.
  * 2. Web: same-origin relative requests. Metro proxies `/api/*` and `/health`
  *    to the backend in development; production hosting must provide the same
  *    reverse-proxy routes. Loopback API URLs are ignored on web so browser
  *    requests never target the user's own machine.
- * 3. Native development in Expo Go: the Metro host with port 3000, which is
- *    the development computer's reachable LAN address.
+ * 3. Native development: a reachable Metro LAN host when available. If Expo
+ *    has no usable host, Android emulators use 10.0.2.2 and iOS simulators use
+ *    localhost. Physical devices require an explicit reachable URL rather than
+ *    silently requesting the device's own loopback address.
  *
  * The value is inlined at build time, so the variable must be prefixed with
  * `EXPO_PUBLIC_`. It is a public value and must never contain secrets.
@@ -121,8 +135,26 @@ export function resolveApiBaseUrl(
   const platform = options.platform ?? Platform.OS;
 
   if (configured) {
-    if (platform === "web" && isLoopbackUrl(configured)) {
-      return "";
+    if (isLoopbackUrl(configured)) {
+      if (platform === "web") {
+        return "";
+      }
+
+      const physicalDevice = options.isDevice ?? isDevice;
+
+      if (physicalDevice) {
+        throw new Error(
+          "Configured EXPO_PUBLIC_API_BASE_URL uses a loopback address, " +
+            "which a physical device cannot reach. Set it to a reachable " +
+            "API URL, such as your computer's LAN address.",
+        );
+      }
+
+      if (platform === "android") {
+        const emulatorUrl = new URL(configured);
+        emulatorUrl.hostname = "10.0.2.2";
+        return trimTrailingSlashes(emulatorUrl.toString());
+      }
     }
 
     return trimTrailingSlashes(configured);
@@ -142,7 +174,25 @@ export function resolveApiBaseUrl(
         : Constants.expoConfig?.hostUri ?? null;
     const derived = resolveExpoDevApiBaseUrl(hostUri);
 
-    return derived ?? LOCAL_API_BASE_URL;
+    if (derived) {
+      return derived;
+    }
+
+    const physicalDevice = options.isDevice ?? isDevice;
+
+    if (physicalDevice) {
+      throw new Error(
+        "EXPO_PUBLIC_API_BASE_URL is required for a physical device when " +
+          "Expo does not provide a reachable development host. Set it to an " +
+          "API URL the device can reach, such as your computer's LAN address.",
+      );
+    }
+
+    if (platform === "android") {
+      return `http://10.0.2.2:${DEFAULT_API_PORT}`;
+    }
+
+    return LOCAL_API_BASE_URL;
   }
 
   throw new Error(

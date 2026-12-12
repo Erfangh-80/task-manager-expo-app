@@ -1,15 +1,17 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Icon } from "../../../components/ui/Icon";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import {
   layout,
   radii,
+  shadows,
   spacing,
   typography,
   type ColorTokens,
 } from "../../../theme/tokens";
-import { useThemedStyles } from "../../../theme/ThemeProvider";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import type { Category } from "../types";
 
 interface CategoryRowProps {
@@ -23,6 +25,7 @@ export const CategoryRow = memo(function CategoryRow({
   onPress,
   onCountPress,
 }: CategoryRowProps) {
+  const colors = useTheme().theme.colors;
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl } = useI18n();
@@ -31,7 +34,10 @@ export const CategoryRow = memo(function CategoryRow({
   });
 
   return (
-    <View style={[styles.row, rowDirectionStyle(isRtl)]}>
+    <View
+      testID={`category-row-card-${category.id}`}
+      style={[styles.row, rowDirectionStyle(isRtl)]}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={category.name}
@@ -62,13 +68,12 @@ export const CategoryRow = memo(function CategoryRow({
           {category.name}
         </Text>
 
-        <Text
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-          style={styles.chevron}
-        >
-          {isRtl ? "‹" : "›"}
-        </Text>
+        <Icon
+          name="chevron"
+          direction={isRtl ? "start" : "end"}
+          color={colors.foregroundSubtle}
+          size={18}
+        />
       </Pressable>
 
       <Pressable
@@ -79,9 +84,11 @@ export const CategoryRow = memo(function CategoryRow({
         onPress={() => onCountPress(category.id)}
         style={({ pressed }) => [
           styles.taskCountAction,
-          pressed && styles.pressed,
+          rowDirectionStyle(isRtl),
+          pressed && styles.taskCountActionPressed,
         ]}
       >
+        <Icon name="tasks" color={colors.primary} size={16} />
         <Text style={[styles.taskCount, textDirectionStyle(isRtl)]}>
           {taskCountLabel}
         </Text>
@@ -93,16 +100,17 @@ export const CategoryRow = memo(function CategoryRow({
 function createStyles(colors: ColorTokens) {
   return StyleSheet.create({
     row: {
-      minHeight: 56,
+      minHeight: 72,
       alignItems: "center",
       gap: spacing.sm,
-      paddingVertical: spacing.xs,
+      paddingVertical: spacing.sm,
       paddingHorizontal: spacing.sm,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radii.lg,
       borderCurve: "continuous",
+      boxShadow: shadows.card,
     },
     categoryAction: {
       minHeight: layout.minTouchTarget,
@@ -116,8 +124,15 @@ function createStyles(colors: ColorTokens) {
       minHeight: layout.minTouchTarget,
       alignItems: "center",
       justifyContent: "center",
+      gap: spacing.xs,
       paddingHorizontal: spacing.md,
-      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.primaryMuted,
+      borderRadius: radii.pill,
+      backgroundColor: colors.primarySoft,
+    },
+    taskCountActionPressed: {
+      opacity: 0.8,
     },
     pressed: {
       backgroundColor: colors.surfaceMuted,
@@ -129,24 +144,20 @@ function createStyles(colors: ColorTokens) {
       borderWidth: 2,
     },
     swatchEmpty: {
-      backgroundColor: colors.surface,
-      borderColor: colors.borderStrong,
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryMuted,
     },
     name: {
       ...typography.body,
       flex: 1,
-      fontWeight: "600",
+      minWidth: 0,
+      fontWeight: "700",
       color: colors.foreground,
     },
     taskCount: {
       ...typography.small,
-      fontWeight: "600",
+      fontWeight: "700",
       color: colors.primary,
-    },
-    chevron: {
-      fontSize: 24,
-      lineHeight: 28,
-      color: colors.foregroundSubtle,
     },
   });
 }

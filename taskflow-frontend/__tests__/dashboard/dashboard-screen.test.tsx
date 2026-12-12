@@ -5,18 +5,19 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { Pressable, StyleSheet } from "react-native";
+import { StyleSheet } from "react-native";
 import type { PropsWithChildren } from "react";
 
 import { DashboardScreen } from "../../src/features/dashboard/screens/DashboardScreen";
 import type { DashboardSummary } from "../../src/features/dashboard/types";
 import type { Task } from "../../src/features/tasks/types";
-import { I18nProvider, useI18n } from "../../src/i18n/I18nProvider";
+import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { preferencesStorage } from "../../src/features/auth/storage/preferences";
 import { darkColors, lightColors } from "../../src/theme/tokens";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 
 const mockRequestWithAuth = jest.fn();
+const mockLogout = jest.fn();
 const mockAuth = {
   user: {
     id: "user-1",
@@ -27,7 +28,11 @@ const mockAuth = {
 };
 
 jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ state: mockAuth, requestWithAuth: mockRequestWithAuth }),
+  useAuth: () => ({
+    state: mockAuth,
+    requestWithAuth: mockRequestWithAuth,
+    logout: mockLogout,
+  }),
 }));
 
 const router = (globalThis as {
@@ -47,17 +52,6 @@ function DarkProviders({ children }: PropsWithChildren) {
     <ThemeProvider initialMode="dark">
       <I18nProvider>{children}</I18nProvider>
     </ThemeProvider>
-  );
-}
-
-function EnglishLocaleControl() {
-  const { setLocale } = useI18n();
-
-  return (
-    <Pressable
-      testID="dashboard-test-set-english"
-      onPress={() => setLocale("en")}
-    />
   );
 }
 
@@ -105,6 +99,7 @@ function deferred<T>() {
 beforeEach(async () => {
   await preferencesStorage.setLocale("fa");
   mockRequestWithAuth.mockReset();
+  mockLogout.mockReset();
   router?.push.mockClear();
 });
 
@@ -142,6 +137,76 @@ describe("DashboardScreen", () => {
       "/api/v1/dashboard/summary",
       { signal: expect.any(AbortSignal) },
     );
+  });
+
+  it("reveals logout from the account icon menu instead of showing it on Home", async () => {
+    mockRequestWithAuth.mockResolvedValueOnce(summary());
+    mockLogout.mockResolvedValueOnce(undefined);
+
+    await render(<DashboardScreen />, { wrapper: Providers });
+    await waitFor(() => expect(screen.getByTestId("dashboard-metrics-grid")).toBeTruthy());
+
+    expect(screen.queryByTestId("home-logout")).toBeNull();
+    expect(screen.queryByTestId("home-menu-logout")).toBeNull();
+
+    const accountTrigger = screen.getByTestId("home-account-menu-trigger");
+    expect(accountTrigger.props.accessibilityState).toMatchObject({ expanded: false });
+
+    await fireEvent.press(accountTrigger);
+
+    expect(screen.getByTestId("home-account-menu")).toBeTruthy();
+    expect(screen.getByTestId("home-menu-logout").props.accessibilityRole).toBe(
+      "menuitem",
+    );
+    expect(accountTrigger.props.accessibilityState).toMatchObject({ expanded: true });
+
+    await fireEvent.press(screen.getByTestId("home-account-menu-dismiss"));
+    expect(screen.queryByTestId("home-account-menu")).toBeNull();
+    expect(
+      screen.getByTestId("home-account-menu-trigger").props.accessibilityState,
+    ).toMatchObject({ expanded: false });
+
+    await fireEvent.press(screen.getByTestId("home-account-menu-trigger"));
+    await fireEvent.press(screen.getByTestId("home-menu-logout"));
+
+    expect(mockLogout).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("home-account-menu")).toBeNull();
+  });
+
+  it("aligns the greeting to the reading direction for each locale", async () => {
+    mockRequestWithAuth.mockResolvedValueOnce(summary());
+
+    await render(<DashboardScreen />, { wrapper: Providers });
+    await waitFor(() => expect(screen.getByTestId("dashboard-greeting")).toBeTruthy());
+
+    expect(
+      StyleSheet.flatten(screen.getByTestId("dashboard-greeting").props.style),
+    ).toMatchObject({ textAlign: "right", writingDirection: "rtl" });
+    expect(
+      StyleSheet.flatten(screen.getByTestId("dashboard-hero").props.style).alignItems,
+    ).toBe("flex-end");
+    expect(
+      StyleSheet.flatten(screen.getByTestId("home-header-actions").props.style)
+        .flexDirection,
+    ).toBe("row-reverse");
+
+    await fireEvent.press(screen.getByTestId("language-toggle"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("dashboard-greeting").props.children).toBe(
+        "Welcome back, Sara",
+      ),
+    );
+    expect(
+      StyleSheet.flatten(screen.getByTestId("dashboard-greeting").props.style),
+    ).toMatchObject({ textAlign: "left", writingDirection: "ltr" });
+    expect(
+      StyleSheet.flatten(screen.getByTestId("dashboard-hero").props.style).alignItems,
+    ).toBe("flex-start");
+    expect(
+      StyleSheet.flatten(screen.getByTestId("home-header-actions").props.style)
+        .flexDirection,
+    ).toBe("row");
   });
 
   it("shows a first-task empty state and navigates to task creation", async () => {
@@ -246,13 +311,7 @@ describe("DashboardScreen", () => {
   it("uses semantic dark theme tokens and mirrors Persian to English direction", async () => {
     mockRequestWithAuth.mockResolvedValueOnce(summary([task()]));
 
-    await render(
-      <>
-        <EnglishLocaleControl />
-        <DashboardScreen />
-      </>,
-      { wrapper: DarkProviders },
-    );
+    await render(<DashboardScreen />, { wrapper: DarkProviders });
 
     await waitFor(() =>
       expect(screen.getByTestId("dashboard-metrics-grid")).toBeTruthy(),
@@ -270,7 +329,7 @@ describe("DashboardScreen", () => {
         .flexDirection,
     ).toBe("row-reverse");
 
-    await fireEvent.press(screen.getByTestId("dashboard-test-set-english"));
+    await fireEvent.press(screen.getByTestId("language-toggle"));
 
     await waitFor(() => expect(screen.getByText("Your task overview")).toBeTruthy());
     expect(

@@ -141,7 +141,15 @@ export function TaskFilters({
     categoryId !== null ||
     dueDate.trim().length > 0 ||
     dueFrom.trim().length > 0 ||
-    dueTo.trim().length > 0;
+    dueTo.trim().length > 0 ||
+    today ||
+    overdue ||
+    sort !== "default";
+  const hasActiveFilters =
+    searchText.trim().length > 0 ||
+    status !== null ||
+    priority !== null ||
+    hasAdvancedFilters;
   const [advancedExpanded, setAdvancedExpanded] =
     useState(hasAdvancedFilters);
   const sortField = sort.startsWith("-") ? sort.slice(1) : sort;
@@ -244,6 +252,7 @@ export function TaskFilters({
         onPress={() => setAdvancedExpanded((expanded) => !expanded)}
         style={({ pressed }) => [
           styles.advancedToggle,
+          isRtl && styles.advancedToggleRtl,
           pressed && styles.chipPressed,
         ]}
       >
@@ -360,46 +369,48 @@ export function TaskFilters({
               </Text>
             ) : null}
           </View>
+
+          <View style={[styles.actionRow, rowDirectionStyle(isRtl)]}>
+            <Chip
+              label={t("tasks.filters.today")}
+              selected={today}
+              onPress={onTodayToggle}
+              testID="tasks-filter-today"
+            />
+            <Chip
+              label={t("tasks.filters.overdue")}
+              selected={overdue}
+              onPress={onOverdueToggle}
+              testID="tasks-filter-overdue"
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("tasks.sortLabel", { label: sortLabel })}
+              testID="tasks-sort"
+              onPress={onSortCycle}
+              style={({ pressed }) => [
+                styles.sortButton,
+                pressed && styles.chipPressed,
+              ]}
+            >
+              <Text style={[styles.sortLabel, textDirectionStyle(isRtl)]}>
+                {t("tasks.sortLabel", { label: sortLabel })}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       ) : null}
 
-      <View style={[styles.actionRow, rowDirectionStyle(isRtl)]}>
-        <Chip
-          label={t("tasks.filters.today")}
-          selected={today}
-          onPress={onTodayToggle}
-          testID="tasks-filter-today"
-        />
-        <Chip
-          label={t("tasks.filters.overdue")}
-          selected={overdue}
-          onPress={onOverdueToggle}
-          testID="tasks-filter-overdue"
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.sortLabel", { label: sortLabel })}
-          testID="tasks-sort"
-          onPress={onSortCycle}
-          style={({ pressed }) => [
-            styles.sortButton,
-            pressed && styles.chipPressed,
-          ]}
-        >
-          <Text style={[styles.sortLabel, textDirectionStyle(isRtl)]}>
-            {t("tasks.sortLabel", { label: sortLabel })}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={styles.clearAll}>
-        <SubmitButton
-          label={t("tasks.filters.clearAll")}
-          onPress={onClearAll}
-          variant="secondary"
-          testID="tasks-clear-filters"
-        />
-      </View>
+      {hasActiveFilters ? (
+        <View style={[styles.clearAll, isRtl && styles.clearAllRtl]}>
+          <SubmitButton
+            label={t("tasks.filters.clearAll")}
+            onPress={onClearAll}
+            variant="secondary"
+            testID="tasks-clear-filters"
+          />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -469,6 +480,9 @@ function createStyles(colors: ColorTokens) {
       borderRadius: radii.md,
       backgroundColor: colors.surfaceMuted,
     },
+    advancedToggleRtl: {
+      alignSelf: "flex-end",
+    },
     advancedToggleLabel: {
       ...typography.small,
       fontWeight: "700",
@@ -511,7 +525,7 @@ function createStyles(colors: ColorTokens) {
       backgroundColor: colors.surface,
     },
     chipSelected: {
-      borderColor: colors.primary,
+      borderColor: colors.primaryMuted,
       backgroundColor: colors.primarySoft,
     },
     chipPressed: {
@@ -543,6 +557,9 @@ function createStyles(colors: ColorTokens) {
     clearAll: {
       alignSelf: "flex-start",
       minWidth: 180,
+    },
+    clearAllRtl: {
+      alignSelf: "flex-end",
     },
   });
 }

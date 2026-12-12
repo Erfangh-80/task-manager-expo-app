@@ -67,6 +67,13 @@ The authenticated shell provides four localized destinations:
 
 A floating create action is shown on the task list (new task) and category list (new category), not on unrelated pages. The bar is omitted on nested forms, task detail, Trash and auth routes so the existing back/keyboard/safe-area behavior remains intact. Route names, auth redirects, task/category API calls and deep-link paths are unchanged; `/more` is a new preferences-only route. This More screen is not a Dashboard or Feature 04 implementation.
 
+### Presentation follow-up — 2026-12-12
+
+- Home keeps the existing dashboard summary and metrics unchanged. The greeting aligns to the active reading direction (Persian right, English left); the account identity and Logout action now live in a localized user-icon menu, with the language switch beside the icon.
+- Task search, status and priority remain easy to reach. Category/date filters, Today/Overdue and sorting are progressively disclosed in an accessible collapsible panel. Selected filters and category checkboxes use the same soft semantic accent surfaces in light and dark themes.
+- Task and category rows share the same bordered card hierarchy. Task metadata (status, priority, Jalali due/overdue date, and category labels) and category task-count navigation remain visible and operable; category colors are small accents rather than the product identity.
+- The account popover uses shared Pressable/menu semantics across web and native because the installed native menu fallback does not invoke actions on web. Outside press, Escape on web, and the Android hardware Back action dismiss it.
+
 ## 6. Localization, direction and date invariants
 
 - Persian (`fa`) remains the default and RTL; English (`en`) remains LTR.
@@ -85,14 +92,15 @@ A floating create action is shown on the task list (new task) and category list 
 
 ## 8. Validation and remaining review
 
-Validated on Node.js `24.24.0` and npm `11.21.3`:
+Presentation-follow-up checks were rerun on Node.js `22.22.3` and npm `10.9.8`, below the frontend's declared Node.js `>=24` engine requirement. The backend checks below are the earlier baseline recorded with Node.js `24.24.0` and npm `11.21.3`:
 
 | Check | Result |
 |---|---|
-| Frontend `npm test -- --watch=false` | **Passed:** 29 suites / 172 tests, including password visibility/focus, language/theme selections, theme recoloring, navigation destinations/active state/RTL layout, FAB routing, and same-origin web API URL resolution. |
+| Frontend `npm test -- --watch=false` | **Passed:** 34 suites / 208 tests, including account-menu/logout behavior, task filter disclosure, responsive task/category cards, API URL resolution, and task-creation recovery behavior. |
 | Frontend `npm run typecheck` | **Passed.** |
 | Frontend `npm run lint` | **Passed** with no warnings. |
 | Frontend `npm run build` | **Passed:** Expo web export; no native/device build was run. |
+| API URL resolver | Explicit configured loopback maps to same-origin on web, `10.0.2.2` on Android emulators, and fails fast on physical devices. Resolver tests pass; device/LAN reachability has not been verified. |
 | Backend lint and focused test-DB safety tests | **Passed:** lint; 3 files / 10 unit tests. The database probes are mocked; no PostgreSQL connection or migration was run. |
 | Backend full typecheck | **Blocked / not green:** Prisma generation could not fetch the engine checksum because the sandbox TLS connection to `binaries.prisma.sh` failed; direct `tsc --noEmit` is blocked by the absent ignored generated Prisma client. Details are recorded in Feature 03's technical design and the system architecture. |
 
