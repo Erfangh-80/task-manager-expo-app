@@ -3,18 +3,18 @@
 | Field | Value |
 |---|---|
 | Feature ID | `02-categories` |
-| Status | **Draft for product and technical review — not approved for implementation** |
+| Status | **Draft for product and technical review — not Product Owner approved; current code is provisional** |
 | Feature owner | Product Owner |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Related architecture | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Authentication dependency | [`docs/features/01-authentication/specification.md`](../01-authentication/specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
-| Implementation status | Not implemented. Authentication is implemented and provides the auth contract this feature depends on. |
+| Implementation status | Category API, frontend flows, canonicalization, and migrations exist and use provisional recommendations. All 14 product OQs remain open. Frontend checks pass; backend unit/schema tests pass, while Prisma/database and integration behavior remain unverified. See `technical-design.md` and the system architecture. |
 
 > **Authority note.** This document defines the product behavior of the Categories feature. It is subordinate to the approved main specification in `docs/specification.md`. If this document and the main specification conflict, the main specification wins and this document must be corrected. This document does not replace the main specification and does not restate unrelated Task, Dashboard, Search, Trash, Profile, or Session features.
 
-> **Decision status note.** No product decision in this document is approved merely because a recommendation appears here or in `product-decisions.md`. Items marked **Proposed** depend on an open question (`OQ-CAT-*`) and remain proposals until the Product Owner records a decision in the decision log. Acceptance criteria marked **†** depend on an open OQ.
+> **Decision status note.** No product decision in this document is approved merely because a recommendation appears here, in `product-decisions.md`, or in current code. Items marked **Proposed** depend on an open question (`OQ-CAT-*`) and remain proposals until the Product Owner records a decision in the decision log. Acceptance criteria marked **†** depend on an open OQ. The implementation uses some proposed choices provisionally; that does not alter their status.
 
 > **Sequencing note.** The main specification does not assign feature numbers. The recommended order is `01-authentication` (approved and implemented), `02-categories`, `03-tasks`, then dashboard/trash/search and remaining account features. The rationale is that the approved Task contract already references `categoryIds`, `categories`, and `task_categories`; Categories must therefore exist before Tasks can be delivered without placeholder behavior or a later contract change. This placement is itself a planning recommendation and is recorded as `OQ-CAT-01`.
 
@@ -29,7 +29,7 @@
 | Canonical key | The internal, trigger-maintained value in `categories.name_key`, produced by `app_canonicalize_text(name)`. |
 | Canonicalization | The shared normalization procedure in main spec §3 that makes Persian/Arabic variants, digit forms, whitespace, and Latin case compare consistently. |
 | Category color | An optional user-visible color value. Its API format is an open decision (`OQ-CAT-03`). |
-| Assignment | A row in the future `task_categories` join table linking one task to one category. |
+| Assignment | A row in the `task_categories` join table linking one task to one category; the table is created by the Tasks migration. |
 | Owner | The authenticated user identified by the access token; every category belongs to exactly one owner. |
 | Category resource | The API representation of one category. Its field set is proposed in `OQ-CAT-04`. |
 
@@ -54,9 +54,9 @@ Categories give a user a lightweight way to group tasks. A user can create, list
 The feature is deliberately small, but it carries two architectural responsibilities that later features depend on:
 
 1. **Canonical uniqueness.** Two category names that are equivalent after the approved canonicalization procedure (for example Arabic Yeh versus Persian Yeh, Arabic Kaf versus Persian Kaf, Persian/Arabic digits versus ASCII digits, or Latin case variants) must be treated as the same name for uniqueness. The database is the final authority; application checks are advisory.
-2. **Safe deletion.** Deleting a category removes only its task assignments. It must never delete tasks. This guarantee is enforced by the future `task_categories` foreign key and is a hard dependency of the Tasks feature.
+2. **Safe deletion.** Deleting a category removes only its task assignments. It must never delete tasks. The `task_categories` foreign keys are created in the Tasks migration and enforce this guarantee.
 
-The feature is currently **not implemented**. Authentication is implemented and provides the access-token middleware, the authenticated-user context, the error envelope, and the client request/refresh contract that Categories must reuse.
+**Current implementation and verification.** Category CRUD/search/pagination, frontend flows, canonicalization, and the related database constraints exist in source. Some open-question recommendations were implemented provisionally; all 14 `OQ-CAT-*` questions remain open. The frontend suite, typecheck, and lint pass, and category schema/cursor unit tests pass. PostgreSQL constraints and HTTP integration behavior were not verified in this mission because no safe test database was available; see the technical design and system architecture.
 
 ### 1.2 Problem
 
@@ -81,7 +81,7 @@ Categories solve this by making the label a first-class, user-owned resource wit
 Categories does not define:
 
 - Task creation, editing, deletion, restore, search, sorting, filtering by category, or assignment of categories to tasks. Those belong to the Tasks feature.
-- The physical `task_categories` table and its foreign keys. Those must be created with the Tasks feature because the table references `tasks`, which does not exist yet.
+- The physical `task_categories` table and its foreign keys are outside the Categories migration; they are created with Tasks because the table references task records.
 - Dashboard summaries, trash behavior, global search, or category-based analytics.
 - Nested categories, tags, labels with multiple values per task, category sharing, collaboration, or public categories.
 - Default/seed categories, category templates, import/export, bulk operations, or category archiving.
@@ -102,7 +102,7 @@ Categories does not define:
 | List | `GET /api/v1/categories` for the authenticated user, with optional canonical search and pagination. |
 | Detail | `GET /api/v1/categories/:categoryId` scoped to the owner; missing or foreign categories return `404 NOT_FOUND`. |
 | Update | `PATCH /api/v1/categories/:categoryId` for partial name and/or color changes; canonical uniqueness on rename. |
-| Delete | `DELETE /api/v1/categories/:categoryId`; hard-delete the category; never delete tasks; future assignments cascade only. |
+| Delete | `DELETE /api/v1/categories/:categoryId`; hard-delete the category; never delete tasks; existing task assignments cascade only. |
 | Ownership and authorization | Every operation is scoped by the authenticated `user_id`; no cross-user access or existence disclosure. |
 | Canonicalization | Shared `app_canonicalize_text()` function and a trigger that maintains `name_key`; database unique index as final authority. |
 | Data model | `categories` table, constraints, indexes, trigger, and migration; no `task_categories` table in this feature. |
@@ -212,10 +212,10 @@ This specification deliberately distinguishes approved behavior from proposed be
 | ID | Requirement | Status |
 |---|---|---|
 | FR-CAT-029 | `DELETE /api/v1/categories/:categoryId` MUST permanently delete the category row for the authenticated user. | Approved (main spec §2.5) |
-| FR-CAT-030 | Deleting a category MUST NOT delete any task. It may remove only future `task_categories` assignments through the approved `ON DELETE CASCADE` foreign key. | Approved (main spec §1.7, §4.2) |
+| FR-CAT-030 | Deleting a category MUST NOT delete any task. It may remove only `task_categories` assignments through the approved `ON DELETE CASCADE` foreign key. | Approved (main spec §1.7, §4.2) |
 | FR-CAT-031 | A successful delete MUST return `204 No Content` with an empty body. | Approved (main spec §2.5) |
 | FR-CAT-032 | Deleting a missing, already-deleted, or foreign category MUST return `404 NOT_FOUND`. The exact second-delete behavior is proposed in `OQ-CAT-09`. | Proposed (`OQ-CAT-09`) |
-| FR-CAT-033 | Deleting a category MUST NOT require or perform any task lookup. The category row is deleted directly; the future foreign key handles assignments. | Derived |
+| FR-CAT-033 | Deleting a category MUST NOT require or perform any task lookup. The category row is deleted directly; the `task_categories` foreign key handles assignments. | Derived |
 
 ### 4.7 Representation and Errors
 
@@ -592,7 +592,7 @@ No body. A second delete of the same id is proposed to return `404 NOT_FOUND` (`
 Constraints and indexes:
 
 - `PRIMARY KEY (id)`.
-- `UNIQUE (id, user_id)` — composite FK target for the future `task_categories`.
+- `UNIQUE (id, user_id)` — composite FK target used by `task_categories`.
 - `FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE`.
 - `UNIQUE (user_id, name_key)` — database-level canonical uniqueness authority.
 - `INDEX (user_id, created_at DESC)` — proposed default list order support.
@@ -604,13 +604,12 @@ Constraints and indexes:
 - The application never writes `name_key`.
 - Golden fixtures must verify app-side and database-side canonicalization produce identical results for the approved fixture set.
 
-### 8.3 Deletion and Future Assignments
+### 8.3 Deletion and Task Assignments
 
 - The category row is deleted directly.
-- The future `task_categories` table must declare:
-  - `FOREIGN KEY (category_id, user_id) REFERENCES categories(id, user_id) ON DELETE CASCADE`.
+- The `task_categories` table uses `FOREIGN KEY (category_id, user_id) REFERENCES categories(id, user_id) ON DELETE CASCADE`.
 - Therefore, deleting a category removes assignment rows only; tasks remain.
-- Because `task_categories` references `tasks`, it is created by the Tasks feature, not this one. This feature must not claim to test cascade behavior against a table that does not yet exist; the guarantee is verified by a Tasks-feature integration test once the join table exists.
+- The join table is created by the Tasks migration, not the Categories migration. The task integration suite includes a regression case for category deletion preserving tasks; execution status is recorded in the system architecture.
 
 ### 8.4 Migration Order
 
@@ -721,7 +720,7 @@ Constraints and indexes:
 |---|---|---|
 | AC-CAT-DELETE-01 | Deleting an owned category returns `204` with an empty body and removes the row. | API + DB test. |
 | AC-CAT-DELETE-02 | A second delete returns the approved behavior (`404` proposed). † | API test. |
-| AC-CAT-DELETE-03 | Deleting a category never deletes a task. In this feature, no task table exists; the guarantee is enforced by the future `task_categories` FK and verified in the Tasks feature. | Contract review + future integration test. |
+| AC-CAT-DELETE-03 | Deleting a category never deletes a task. The guarantee is enforced by the `task_categories` FK created in the Tasks migration and covered by a Tasks integration regression case. | Contract review + `tests/tasks/tasks-ownership.test.ts`; run result is recorded separately. |
 | AC-CAT-DELETE-04 | A foreign category cannot be deleted and returns `404`. | Two-user API test. |
 | AC-CAT-DELETE-05 | A deleted category’s name can be reused by the same user. | API test. |
 
@@ -774,7 +773,7 @@ Constraints and indexes:
 | Main specification §4.2 | Defines ownership, per-user canonical uniqueness, and non-destructive deletion. | Approved. |
 | Approved error envelope (`OQ-13`) | Every failure must use `{ error: { code, message, details? } }`. | Decided in Authentication. |
 | PostgreSQL 13+ | Required for `normalize(text, NFKC)` and the canonicalization function. The project targets PostgreSQL 16. | Approved technical dependency. |
-| Tasks feature `03-tasks` | Creates `tasks` and `task_categories`; verifies the cascade guarantee; consumes `categoryIds`/`categories`. | Future dependency. |
+| Tasks feature `03-tasks` | Creates `tasks` and `task_categories`; verifies the cascade guarantee; consumes `categoryIds`/`categories`. | Implemented; the cascade regression test exists, but its current run result must be checked in the validation record. |
 | Frontend auth infrastructure | `AuthProvider`, `requestWithAuth`, navigation guards, i18n, theme tokens, form primitives. | Implemented; reuse. |
 | UI/UX and RN skills | Govern list virtualization, accessibility, RTL, empty/error states, and destructive confirmation. | Applied in Technical Design. |
 
@@ -785,7 +784,7 @@ Constraints and indexes:
 - Categories does not depend on Dashboard, Trash, Search, Profile, Settings, or Session Management.
 - Categories does not require a new environment variable.
 - Categories does not require a new external service, queue, cache, or background job.
-- Categories does not require `task_categories` to exist to implement CRUD; the cascade guarantee is a future-FK dependency.
+- Category CRUD remains isolated from task assignment writes; the already-created `task_categories` FK enforces the cascade guarantee.
 
 ---
 
@@ -820,8 +819,8 @@ Constraints and indexes:
 | Cursor is tampered with or malformed | `400 VALIDATION_ERROR`; client restarts from the first page. |
 | Category id is not a UUID | `400 VALIDATION_ERROR`. |
 | Category id is a valid UUID but belongs to another user | `404 NOT_FOUND`. |
-| Category has assigned tasks (future) | Delete removes assignments only; tasks remain and keep their other fields. |
-| Task is soft-deleted (future) | Its assignment remains; restoring the task preserves the category assignment. This feature does not implement or test that behavior. |
+| Category has assigned tasks | Delete removes assignments only; tasks remain and keep their other fields. |
+| Task is soft-deleted | Its assignment remains; restoring the task preserves the category assignment. This behavior is implemented by Feature 03 and covered by its tests; execution status is recorded separately. |
 | User account is deleted | Categories cascade-delete through the existing users FK. |
 | Database trigger fails or function is missing | Migration/CI fails; the feature must not fall back to application-only uniqueness. |
 | App-side and DB canonicalization disagree | CI parity test fails; do not ship with divergent behavior. |

@@ -12,23 +12,39 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
+import type { MessageKey } from "../../../i18n";
+import { IconButton } from "../../../components/ui/IconButton";
+import { useAuth } from "../../auth/state/AuthProvider";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import type { Task, TaskPriority, TaskSort, TaskStatus } from "../types";
 import { TasksEmptyState } from "../components/TasksEmptyState";
 import { TasksErrorState } from "../components/TasksErrorState";
 import { TaskFilters } from "../components/TaskFilters";
 import { TaskRow } from "../components/TaskRow";
+import { useCategoryOptions } from "../hooks/useCategoryOptions";
 import { useTasks } from "../hooks/useTasks";
+import { parseJalaliDateInput } from "../jalali";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
-const SORT_CYCLE: TaskSort[] = ["default", "dueDate", "priority", "createdAt"];
+const SORT_CYCLE: TaskSort[] = [
+  "default",
+  "dueDate",
+  "-dueDate",
+  "createdAt",
+  "-createdAt",
+  "updatedAt",
+  "-updatedAt",
+  "title",
+  "-title",
+];
 
 function nextSort(current: TaskSort): TaskSort {
   const index = SORT_CYCLE.indexOf(current);
@@ -36,11 +52,44 @@ function nextSort(current: TaskSort): TaskSort {
 }
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
+
   return <View style={styles.separator} />;
 }
 
+function validateDateFilters(
+  dueDate: string,
+  dueFrom: string,
+  dueTo: string,
+): MessageKey | null {
+  const exactInput = dueDate.trim();
+  const fromInput = dueFrom.trim();
+  const toInput = dueTo.trim();
+  const exact = exactInput ? parseJalaliDateInput(exactInput) : null;
+  const from = fromInput ? parseJalaliDateInput(fromInput) : null;
+  const to = toInput ? parseJalaliDateInput(toInput) : null;
+
+  if (
+    (exactInput && !exact) ||
+    (fromInput && !from) ||
+    (toInput && !to)
+  ) {
+    return "tasks.errors.dueDateInvalid";
+  }
+
+  if (from && to && from > to) {
+    return "tasks.errors.dueRangeInvalid";
+  }
+
+  return null;
+}
+
 export function TasksScreen() {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
+  const { state: authState } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
@@ -54,7 +103,16 @@ export function TasksScreen() {
     loadMore,
     clearFilters,
   } = useTasks();
+  const {
+    items: categories,
+    status: categoriesStatus,
+    reload: reloadCategories,
+  } = useCategoryOptions();
   const [searchText, setSearchText] = useState(filters.query);
+  const [dueDateText, setDueDateText] = useState(filters.dueDate);
+  const [dueFromText, setDueFromText] = useState(filters.dueFrom);
+  const [dueToText, setDueToText] = useState(filters.dueTo);
+  const [dateFilterError, setDateFilterError] = useState<MessageKey | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -73,6 +131,38 @@ export function TasksScreen() {
 
     return () => clearTimeout(timer);
   }, [filters.query, refresh, searchText]);
+
+  useEffect(() => {
+    if (
+      dueDateText === filters.dueDate &&
+      dueFromText === filters.dueFrom &&
+      dueToText === filters.dueTo
+    ) {
+      return;
+    }
+
+    if (validateDateFilters(dueDateText, dueFromText, dueToText)) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void refresh({
+        dueDate: dueDateText,
+        dueFrom: dueFromText,
+        dueTo: dueToText,
+      });
+    }, SEARCH_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [
+    dueDateText,
+    dueFromText,
+    dueToText,
+    filters.dueDate,
+    filters.dueFrom,
+    filters.dueTo,
+    refresh,
+  ]);
 
   const handleRowPress = useCallback(
     (id: string) => {
@@ -111,12 +201,43 @@ export function TasksScreen() {
     [refresh],
   );
 
+  const handleCategoryChange = useCallback(
+    (value: string | null) => {
+      void refresh({ categoryId: value });
+    },
+    [refresh],
+  );
+
+  const handleDueDateChange = useCallback(
+    (value: string) => {
+      setDueDateText(value);
+      setDateFilterError(validateDateFilters(value, dueFromText, dueToText));
+    },
+    [dueFromText, dueToText],
+  );
+
+  const handleDueFromChange = useCallback(
+    (value: string) => {
+      setDueFromText(value);
+      setDateFilterError(validateDateFilters(dueDateText, value, dueToText));
+    },
+    [dueDateText, dueToText],
+  );
+
+  const handleDueToChange = useCallback(
+    (value: string) => {
+      setDueToText(value);
+      setDateFilterError(validateDateFilters(dueDateText, dueFromText, value));
+    },
+    [dueDateText, dueFromText],
+  );
+
   const handleTodayToggle = useCallback(() => {
-    void refresh({ today: !filters.today, overdue: false });
+    void refresh({ today: !filters.today });
   }, [filters.today, refresh]);
 
   const handleOverdueToggle = useCallback(() => {
-    void refresh({ overdue: !filters.overdue, today: false });
+    void refresh({ overdue: !filters.overdue });
   }, [filters.overdue, refresh]);
 
   const handleSortCycle = useCallback(() => {
@@ -125,14 +246,23 @@ export function TasksScreen() {
 
   const handleClearAll = useCallback(() => {
     setSearchText("");
+    setDueDateText("");
+    setDueFromText("");
+    setDueToText("");
+    setDateFilterError(null);
     void clearFilters();
   }, [clearFilters]);
 
+  const accountTimeZone = authState.user?.timezone;
   const renderItem = useCallback(
     ({ item }: { item: Task }) => (
-      <TaskRow task={item} onPress={handleRowPress} />
+      <TaskRow
+        task={item}
+        timeZone={accountTimeZone}
+        onPress={handleRowPress}
+      />
     ),
-    [handleRowPress],
+    [accountTimeZone, handleRowPress],
   );
 
   const keyExtractor = useCallback((item: Task) => item.id, []);
@@ -142,6 +272,10 @@ export function TasksScreen() {
     filters.query.trim().length > 0 ||
     filters.status !== null ||
     filters.priority !== null ||
+    filters.categoryId !== null ||
+    filters.dueDate.trim().length > 0 ||
+    filters.dueFrom.trim().length > 0 ||
+    filters.dueTo.trim().length > 0 ||
     filters.today ||
     filters.overdue;
 
@@ -150,23 +284,17 @@ export function TasksScreen() {
       testID="tasks-screen"
       style={[
         styles.root,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
+        { paddingTop: insets.top },
       ]}
     >
       <View style={[styles.header, rowDirectionStyle(isRtl)]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.back")}
+        <IconButton
+          name="chevron"
+          direction={isRtl ? "end" : "start"}
+          label={t("tasks.back")}
           testID="tasks-back"
-          hitSlop={8}
           onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.backGlyph}>{isRtl ? "›" : "‹"}</Text>
-        </Pressable>
+        />
 
         <View style={styles.headerText}>
           <Text style={[styles.title, textDirectionStyle(isRtl)]}>
@@ -177,34 +305,13 @@ export function TasksScreen() {
           </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.trash.title")}
+        <IconButton
+          name="trash"
+          label={t("tasks.trash.title")}
           testID="tasks-trash-link"
-          hitSlop={8}
           onPress={handleTrash}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.trashGlyph}>♻</Text>
-        </Pressable>
+        />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.add")}
-          testID="tasks-add"
-          hitSlop={8}
-          onPress={handleAdd}
-          style={({ pressed }) => [
-            styles.iconButton,
-            styles.addButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.addGlyph}>+</Text>
-        </Pressable>
       </View>
 
       <View style={styles.filtersContainer}>
@@ -216,6 +323,18 @@ export function TasksScreen() {
           onStatusChange={handleStatusChange}
           priority={filters.priority}
           onPriorityChange={handlePriorityChange}
+          categoryId={filters.categoryId}
+          categories={categories}
+          categoriesStatus={categoriesStatus}
+          onCategoryChange={handleCategoryChange}
+          onRetryCategories={() => void reloadCategories()}
+          dueDate={dueDateText}
+          dueFrom={dueFromText}
+          dueTo={dueToText}
+          dateError={dateFilterError}
+          onDueDateChange={handleDueDateChange}
+          onDueFromChange={handleDueFromChange}
+          onDueToChange={handleDueToChange}
           today={filters.today}
           overdue={filters.overdue}
           onTodayToggle={handleTodayToggle}
@@ -225,6 +344,35 @@ export function TasksScreen() {
           onClearAll={handleClearAll}
         />
       </View>
+
+      {status === "error" && items.length > 0 ? (
+        <View
+          testID="tasks-refresh-error"
+          style={[styles.refreshError, rowDirectionStyle(isRtl)]}
+        >
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={[styles.refreshErrorLabel, textDirectionStyle(isRtl)]}
+          >
+            {t("tasks.refreshError")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("common.retry")}
+            testID="tasks-refresh-error-retry"
+            onPress={() => void refresh()}
+            style={({ pressed }) => [
+              styles.refreshErrorRetry,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Text style={[styles.refreshErrorRetryLabel, textDirectionStyle(isRtl)]}>
+              {t("common.retry")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
 
       {showInitialLoading ? (
         <View testID="tasks-loading" style={styles.centered}>
@@ -296,7 +444,7 @@ export function TasksScreen() {
                   {t("tasks.loadingMore")}
                 </Text>
               </View>
-            ) : error && items.length > 0 && items.length < total ? (
+            ) : status !== "error" && error && items.length > 0 && items.length < total ? (
               <View style={styles.footer}>
                 <Text style={[styles.footerLabel, textDirectionStyle(isRtl)]}>
                   {t("tasks.loadMoreError")}
@@ -331,121 +479,127 @@ export function TasksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 24,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  iconButton: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  addButton: {
-    backgroundColor: colors.primarySoft,
-  },
-  iconButtonPressed: {
-    opacity: 0.7,
-  },
-  backGlyph: {
-    fontSize: 28,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  addGlyph: {
-    fontSize: 26,
-    lineHeight: 30,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  trashGlyph: {
-    fontSize: 20,
-    lineHeight: 24,
-    color: colors.foregroundMuted,
-  },
-  filtersContainer: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.md,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  loadingLabel: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  listContent: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxxl,
-    paddingTop: spacing.sm,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-    justifyContent: "center",
-  },
-  summary: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-    marginBottom: spacing.sm,
-  },
-  separator: {
-    height: spacing.md,
-  },
-  footer: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.xl,
-  },
-  footerLabel: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-    textAlign: "center",
-  },
-  retryButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  retryLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  refreshNotice: {
-    ...typography.small,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.sm,
-    color: colors.foregroundMuted,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    headerText: {
+      flex: 1,
+      gap: spacing.xxs,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 24,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    iconButtonPressed: {
+      opacity: 0.7,
+    },
+    filtersContainer: {
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.md,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    refreshError: {
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.md,
+      marginHorizontal: spacing.xl,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+      borderRadius: radii.md,
+      backgroundColor: colors.errorBackground,
+    },
+    refreshErrorLabel: {
+      ...typography.small,
+      flex: 1,
+      color: colors.error,
+    },
+    refreshErrorRetry: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+    },
+    refreshErrorRetryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    loadingLabel: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    listContent: {
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.xxxl,
+      paddingTop: spacing.sm,
+    },
+    listContentEmpty: {
+      flexGrow: 1,
+      justifyContent: "center",
+    },
+    summary: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+      marginBottom: spacing.sm,
+    },
+    separator: {
+      height: spacing.md,
+    },
+    footer: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.xl,
+    },
+    footerLabel: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+      textAlign: "center",
+    },
+    retryButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    retryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    refreshNotice: {
+      ...typography.small,
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.sm,
+      color: colors.foregroundMuted,
+    },
+  });
+}

@@ -3,8 +3,8 @@ import { z } from "zod";
 import { canonicalizeText } from "../categories/canonicalize";
 import { isValidDateOnly } from "./task-dates";
 
-export const TITLE_MAX_CODE_POINTS = 200;
-export const DESCRIPTION_MAX_CODE_POINTS = 5000;
+export const TITLE_MAX_CODE_POINTS = 120;
+export const DESCRIPTION_MAX_CODE_POINTS = 2000;
 export const SEARCH_MAX_CODE_POINTS = 100;
 export const CATEGORY_IDS_MAX = 100;
 export const PAGE_SIZE_DEFAULT = 20;
@@ -90,8 +90,13 @@ const prioritySchema = z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]);
 
 const categoryIdsSchema = z
   .array(z.string().uuid("Category id must be a UUID"))
-  .max(CATEGORY_IDS_MAX, `At most ${CATEGORY_IDS_MAX} categories are allowed`)
-  .transform((ids) => Array.from(new Set(ids)));
+  .transform((ids) => Array.from(new Set(ids)))
+  .pipe(
+    z.array(z.string().uuid("Category id must be a UUID")).max(
+      CATEGORY_IDS_MAX,
+      `At most ${CATEGORY_IDS_MAX} categories are allowed`,
+    ),
+  );
 
 const searchSchema = z
   .string()
@@ -106,9 +111,6 @@ const searchSchema = z
   });
 
 const sortTokens = [
-  "default",
-  "priority",
-  "-priority",
   "dueDate",
   "-dueDate",
   "createdAt",
@@ -138,7 +140,7 @@ export const createTaskSchema = z.object({
   priority: prioritySchema.default("MEDIUM"),
   dueDate: dueDateSchema.nullable().optional(),
   categoryIds: categoryIdsSchema.default([]),
-});
+}).strict();
 
 export const updateTaskSchema = z
   .object({
@@ -149,6 +151,7 @@ export const updateTaskSchema = z
     dueDate: dueDateSchema.nullable().optional(),
     categoryIds: categoryIdsSchema.optional(),
   })
+  .strict()
   .refine(
     (value) => Object.values(value).some((field) => field !== undefined),
     "At least one task field is required",
@@ -165,27 +168,12 @@ export const listTasksQuerySchema = z
     today: booleanQuerySchema.optional(),
     overdue: booleanQuerySchema.optional(),
     q: searchSchema.optional(),
-    sort: z.enum(sortTokens).default("default"),
+    sort: z.enum(sortTokens).optional(),
     page: pageSchema,
     pageSize: pageSizeSchema,
   })
+  .strict()
   .superRefine((value, ctx) => {
-    if (value.today && value.overdue) {
-      ctx.addIssue({
-        code: "custom",
-        message: "today and overdue cannot be combined",
-        path: ["overdue"],
-      });
-    }
-
-    if (value.dueDate && (value.dueFrom || value.dueTo)) {
-      ctx.addIssue({
-        code: "custom",
-        message: "dueDate cannot be combined with dueFrom or dueTo",
-        path: ["dueDate"],
-      });
-    }
-
     if (value.dueFrom && value.dueTo && value.dueFrom > value.dueTo) {
       ctx.addIssue({
         code: "custom",
@@ -193,16 +181,21 @@ export const listTasksQuerySchema = z
         path: ["dueFrom"],
       });
     }
-  });
+  })
+  .transform((value) => ({ ...value, sort: value.sort ?? "default" }));
 
-export const trashTasksQuerySchema = z.object({
-  page: pageSchema,
-  pageSize: pageSizeSchema,
-});
+export const trashTasksQuerySchema = z
+  .object({
+    page: pageSchema,
+    pageSize: pageSizeSchema,
+  })
+  .strict();
 
-export const taskIdParamsSchema = z.object({
-  taskId: z.string().uuid("Task id must be a UUID"),
-});
+export const taskIdParamsSchema = z
+  .object({
+    taskId: z.string().uuid("Task id must be a UUID"),
+  })
+  .strict();
 
 export type CreateTaskSchemaInput = z.infer<typeof createTaskSchema>;
 export type UpdateTaskSchemaInput = z.infer<typeof updateTaskSchema>;

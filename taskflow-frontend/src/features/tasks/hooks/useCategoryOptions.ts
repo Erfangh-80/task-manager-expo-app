@@ -38,13 +38,43 @@ export function useCategoryOptions() {
     setError(null);
 
     try {
-      const result = await api.list({ limit: 100 }, controller.signal);
+      const collected = new Map<string, Category>();
+      const seenCursors = new Set<string>();
+      let cursor: string | undefined;
+
+      while (true) {
+        const result = await api.list(
+          { limit: 100, ...(cursor ? { cursor } : {}) },
+          controller.signal,
+        );
+
+        if (requestId !== requestIdRef.current) {
+          return;
+        }
+
+        for (const category of result.items) {
+          collected.set(category.id, category);
+        }
+
+        const nextCursor = result.nextCursor;
+
+        if (!nextCursor) {
+          break;
+        }
+
+        if (seenCursors.has(nextCursor)) {
+          throw new Error("Category pagination returned a repeated cursor");
+        }
+
+        seenCursors.add(nextCursor);
+        cursor = nextCursor;
+      }
 
       if (requestId !== requestIdRef.current) {
         return;
       }
 
-      setItems(result.items);
+      setItems(Array.from(collected.values()));
       setStatus("success");
     } catch (caught) {
       if (controller.signal.aborted || isAbortError(caught)) {

@@ -14,16 +14,18 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { IconButton } from "../../../components/ui/IconButton";
 import type { MessageKey } from "../../../i18n";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import { ApiError } from "../../../lib/api-client";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { useAuth } from "../../auth/state/AuthProvider";
 import { createTasksApi } from "../api/tasks-api";
 import { TaskForm } from "../components/TaskForm";
@@ -33,6 +35,7 @@ import {
   taskErrorKey,
 } from "../error-message";
 import { useCategoryOptions } from "../hooks/useCategoryOptions";
+import { formatJalaliInput, parseJalaliDateInput } from "../jalali";
 import { useTask } from "../hooks/useTask";
 import type { Task, TaskPriority, TaskStatus, UpdateTaskInput } from "../types";
 import {
@@ -58,24 +61,20 @@ function TaskScreenHeader({
   title: string;
   subtitle: string;
 }) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
 
   return (
     <View style={[styles.header, rowDirectionStyle(isRtl)]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("tasks.back")}
+      <IconButton
+        name="chevron"
+        direction={isRtl ? "end" : "start"}
+        label={t("tasks.back")}
         testID="task-form-back"
-        hitSlop={8}
         onPress={() => router.back()}
-        style={({ pressed }) => [
-          styles.iconButton,
-          pressed && styles.iconButtonPressed,
-        ]}
-      >
-        <Text style={styles.backGlyph}>{isRtl ? "›" : "‹"}</Text>
-      </Pressable>
+      />
 
       <View style={styles.headerText}>
         <Text style={[styles.title, textDirectionStyle(isRtl)]}>{title}</Text>
@@ -88,7 +87,9 @@ function TaskScreenHeader({
 }
 
 function TaskFormBody({ mode, task }: TaskFormBodyProps) {
-  const { t, isRtl } = useI18n();
+  const styles = useThemedStyles(createStyles);
+
+  const { t, isRtl, locale } = useI18n();
   const router = useRouter();
   const { requestWithAuth } = useAuth();
   const api = useMemo(
@@ -103,7 +104,9 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "MEDIUM",
   );
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(() =>
+    formatJalaliInput(task?.dueDate ?? "", locale),
+  );
   const [categoryIds, setCategoryIds] = useState<string[]>(
     task?.categoryIds ?? [],
   );
@@ -151,7 +154,10 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
       const trimmedDescription = description.trim();
       const normalizedDescription =
         trimmedDescription.length > 0 ? trimmedDescription : null;
-      const normalizedDueDate = dueDate.trim().length > 0 ? dueDate.trim() : null;
+      const normalizedDueDate =
+        dueDate.trim().length > 0
+          ? parseJalaliDateInput(dueDate.trim())
+          : null;
 
       if (mode === "create") {
         await api.create({
@@ -359,6 +365,8 @@ function TaskFormLayout({
   mode: "create" | "edit";
   children: ReactNode;
 }) {
+  const styles = useThemedStyles(createStyles);
+
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
 
@@ -405,6 +413,9 @@ function CreateTaskScreen() {
 }
 
 function EditTaskScreen({ taskId }: { taskId: string }) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -484,91 +495,79 @@ export function TaskFormScreen({ mode, taskId }: TaskFormScreenProps) {
   return <CreateTaskScreen />;
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 24,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  iconButton: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  iconButtonPressed: {
-    opacity: 0.7,
-  },
-  backGlyph: {
-    fontSize: 28,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  loadingLabel: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  content: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-    gap: spacing.xxxl,
-  },
-  dangerSection: {
-    gap: spacing.sm,
-    paddingTop: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  dangerTitle: {
-    ...typography.label,
-    color: colors.error,
-  },
-  dangerBody: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  dangerButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.errorBorder,
-    backgroundColor: colors.errorBackground,
-  },
-  dangerButtonPressed: {
-    opacity: 0.85,
-  },
-  dangerButtonLabel: {
-    ...typography.button,
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      alignItems: "center",
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    headerText: {
+      flex: 1,
+      gap: spacing.xxs,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 24,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    loadingLabel: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    content: {
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.md,
+      gap: spacing.xxxl,
+    },
+    dangerSection: {
+      gap: spacing.sm,
+      paddingTop: spacing.xl,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    dangerTitle: {
+      ...typography.label,
+      color: colors.error,
+    },
+    dangerBody: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    dangerButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+      backgroundColor: colors.errorBackground,
+    },
+    dangerButtonPressed: {
+      opacity: 0.85,
+    },
+    dangerButtonLabel: {
+      ...typography.button,
+      color: colors.error,
+    },
+  });
+}

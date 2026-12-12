@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { canonicalizeText } from "./canonicalize";
 
-export const NAME_MAX_CODE_POINTS = 50;
+export const NAME_MAX_CODE_POINTS = 40;
 export const SEARCH_MAX_CODE_POINTS = 100;
 
 /**
@@ -64,30 +64,37 @@ const searchSchema = z
     }
   });
 
-export const createCategorySchema = z.object({
-  name: nameSchema,
-  color: colorSchema.optional(),
-});
+export const createCategorySchema = z
+  .object({
+    name: nameSchema,
+    color: colorSchema.optional(),
+  })
+  .strict();
 
 export const updateCategorySchema = z
   .object({
     name: nameSchema.optional(),
     color: colorSchema.nullable().optional(),
   })
+  .strict()
   .refine(
     (value) => value.name !== undefined || value.color !== undefined,
     "At least one of name or color is required",
   );
 
-export const listCategoriesQuerySchema = z.object({
-  q: searchSchema.optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  cursor: z.string().min(1).optional(),
-});
+export const listCategoriesQuerySchema = z
+  .object({
+    q: searchSchema.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    cursor: z.string().min(1).optional(),
+  })
+  .strict();
 
-export const categoryParamsSchema = z.object({
-  categoryId: z.string().uuid("Category id must be a UUID"),
-});
+export const categoryParamsSchema = z
+  .object({
+    categoryId: z.string().uuid("Category id must be a UUID"),
+  })
+  .strict();
 
 export type CreateCategorySchemaInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategorySchemaInput = z.infer<typeof updateCategorySchema>;

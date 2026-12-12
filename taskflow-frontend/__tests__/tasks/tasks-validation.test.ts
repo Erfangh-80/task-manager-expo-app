@@ -11,9 +11,9 @@ describe("task validation", () => {
     expect(validateTaskTitle("Task")).toBeNull();
   });
 
-  it("caps the title at 200 code points", () => {
-    expect(validateTaskTitle("a".repeat(200))).toBeNull();
-    expect(validateTaskTitle("a".repeat(201))).toBe(
+  it("caps the title at 120 code points", () => {
+    expect(validateTaskTitle("a".repeat(120))).toBeNull();
+    expect(validateTaskTitle("a".repeat(121))).toBe(
       "tasks.errors.titleTooLong",
     );
   });
@@ -26,7 +26,8 @@ describe("task validation", () => {
 
   it("allows line breaks in the description but caps its length", () => {
     expect(validateTaskDescription("line 1\nline 2")).toBeNull();
-    expect(validateTaskDescription("a".repeat(5001))).toBe(
+    expect(validateTaskDescription("a".repeat(2000))).toBeNull();
+    expect(validateTaskDescription("a".repeat(2001))).toBe(
       "tasks.errors.descriptionTooLong",
     );
     expect(validateTaskDescription("bad\u0000value")).toBe(
@@ -34,13 +35,13 @@ describe("task validation", () => {
     );
   });
 
-  it("accepts an empty or real due date and rejects invalid calendars", () => {
+  it("accepts an empty or real Jalali date and rejects invalid calendars", () => {
     expect(validateTaskDueDate("")).toBeNull();
-    expect(validateTaskDueDate("2024-02-29")).toBeNull();
-    expect(validateTaskDueDate("2026-02-29")).toBe(
+    expect(validateTaskDueDate("۱۴۰۳/۰۱/۰۱")).toBeNull();
+    expect(validateTaskDueDate("1405/13/01")).toBe(
       "tasks.errors.dueDateInvalid",
     );
-    expect(validateTaskDueDate("2026-12-10T00:00:00.000Z")).toBe(
+    expect(validateTaskDueDate("1404/12/30")).toBe(
       "tasks.errors.dueDateInvalid",
     );
   });

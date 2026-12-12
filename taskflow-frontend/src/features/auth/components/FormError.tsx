@@ -7,11 +7,12 @@ import {
 } from "../../../i18n";
 import type { MessageKey } from "../../../i18n";
 import {
-  colors,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 
 interface FormErrorProps {
   message: MessageKey | null;
@@ -24,6 +25,8 @@ export function FormError({
   testID,
   tone = "error",
 }: FormErrorProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
 
   if (!message) {
@@ -61,42 +64,44 @@ export function FormError({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: "stretch",
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    borderCurve: "continuous",
-  },
-  errorContainer: {
-    backgroundColor: colors.errorBackground,
-    borderColor: colors.errorBorder,
-  },
-  successContainer: {
-    backgroundColor: colors.successBackground,
-    borderColor: colors.successBorder,
-  },
-  bar: {
-    width: 3,
-    borderRadius: radii.pill,
-  },
-  errorBar: {
-    backgroundColor: colors.error,
-  },
-  successBar: {
-    backgroundColor: colors.success,
-  },
-  message: {
-    ...typography.small,
-    flex: 1,
-  },
-  errorText: {
-    color: colors.error,
-  },
-  successText: {
-    color: colors.success,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    container: {
+      alignItems: "stretch",
+      gap: spacing.md,
+      paddingVertical: spacing.md,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderRadius: radii.md,
+      borderCurve: "continuous",
+    },
+    errorContainer: {
+      backgroundColor: colors.errorBackground,
+      borderColor: colors.errorBorder,
+    },
+    successContainer: {
+      backgroundColor: colors.successBackground,
+      borderColor: colors.successBorder,
+    },
+    bar: {
+      width: 3,
+      borderRadius: radii.pill,
+    },
+    errorBar: {
+      backgroundColor: colors.error,
+    },
+    successBar: {
+      backgroundColor: colors.success,
+    },
+    message: {
+      ...typography.small,
+      flex: 1,
+    },
+    errorText: {
+      color: colors.error,
+    },
+    successText: {
+      color: colors.success,
+    },
+  });
+}

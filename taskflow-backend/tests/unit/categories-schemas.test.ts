@@ -39,19 +39,25 @@ describe("createCategorySchema", () => {
     }
   });
 
-  it("rejects a name longer than 50 code points", () => {
-    const result = createCategorySchema.safeParse({ name: "a".repeat(51) });
+  it("rejects a name longer than 40 code points", () => {
+    const result = createCategorySchema.safeParse({ name: "a".repeat(41) });
 
     expect(result.success).toBe(false);
   });
 
-  it("accepts exactly 50 code points, counting astral characters once", () => {
-    expect(createCategorySchema.safeParse({ name: "😀".repeat(50) }).success).toBe(
+  it("accepts exactly 40 code points, counting astral characters once", () => {
+    expect(createCategorySchema.safeParse({ name: "😀".repeat(40) }).success).toBe(
       true,
     );
-    expect(createCategorySchema.safeParse({ name: "😀".repeat(51) }).success).toBe(
+    expect(createCategorySchema.safeParse({ name: "😀".repeat(41) }).success).toBe(
       false,
     );
+  });
+
+  it("rejects unknown request fields", () => {
+    expect(
+      createCategorySchema.safeParse({ name: "Work", unexpected: true }).success,
+    ).toBe(false);
   });
 
   it.each([

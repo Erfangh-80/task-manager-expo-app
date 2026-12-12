@@ -130,13 +130,22 @@ describe("parseAccessTokenTtl", () => {
   it.each([
     ["900s", 900],
     ["15m", 900],
-    ["5m", 300],
-    ["300s", 300],
-  ])("accepts %s", (value, expected) => {
+  ])("accepts the approved 15-minute TTL %s", (value, expected) => {
     expect(parseAccessTokenTtl(value)).toBe(expected);
   });
 
-  it.each(["1h", "16m", "901s", "0s", "15", "0.25h", "-1m", "15 d"])(
+  it.each([
+    "5m",
+    "300s",
+    "14m",
+    "16m",
+    "901s",
+    "0s",
+    "15",
+    "0.25h",
+    "-1m",
+    "15 d",
+  ])(
     "rejects %s",
     (value) => {
       expect(() => parseAccessTokenTtl(value)).toThrow();

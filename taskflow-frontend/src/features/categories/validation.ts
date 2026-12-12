@@ -1,6 +1,6 @@
 import type { MessageKey } from "../../i18n";
 
-export const CATEGORY_NAME_MAX_LENGTH = 50;
+export const CATEGORY_NAME_MAX_LENGTH = 40;
 
 const FORBIDDEN_NAME_CONTROLS =
   /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;

@@ -7,6 +7,7 @@ import {
   authHeaderFor,
   createTestCategory,
 } from "../helpers/category-fixtures";
+import { createTestTask } from "../helpers/tasks-fixtures";
 import {
   closeDatabase,
   createTestUser,
@@ -60,31 +61,31 @@ describe("GET /api/v1/categories", () => {
     ]);
   });
 
-  it("orders by createdAt descending with id as the tie-breaker", async () => {
+  it("orders by category name ascending regardless of creation time", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const base = new Date("2026-01-01T00:00:00.000Z");
     await createTestCategory({
       userId: user.id,
-      name: "Oldest",
+      name: "Zulu",
       createdAt: new Date(base.getTime()),
+    });
+    await createTestCategory({
+      userId: user.id,
+      name: "Alpha",
+      createdAt: new Date(base.getTime() + 2000),
     });
     await createTestCategory({
       userId: user.id,
       name: "Middle",
       createdAt: new Date(base.getTime() + 1000),
     });
-    await createTestCategory({
-      userId: user.id,
-      name: "Newest",
-      createdAt: new Date(base.getTime() + 2000),
-    });
 
     const response = await getCategories(user.id);
 
     expect(response.body.items.map((item: { name: string }) => item.name)).toEqual([
-      "Newest",
+      "Alpha",
       "Middle",
-      "Oldest",
+      "Zulu",
     ]);
   });
 
@@ -100,10 +101,27 @@ describe("GET /api/v1/categories", () => {
       "createdAt",
       "id",
       "name",
+      "taskCount",
       "updatedAt",
     ]);
     expect(item.color).toBe("#0F766E");
+    expect(item.taskCount).toBe(0);
     expect(JSON.stringify(item)).not.toMatch(/nameKey|name_key|userId|user_id/);
+  });
+
+  it("includes active and trashed task assignments in taskCount", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Work" });
+    await createTestTask({ userId: user.id, categoryIds: [category.id] });
+    await createTestTask({
+      userId: user.id,
+      categoryIds: [category.id],
+      deletedAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+
+    const response = await getCategories(user.id);
+
+    expect(response.body.items[0].taskCount).toBe(2);
   });
 
   it("filters by canonical substring and ignores case", async () => {
@@ -178,8 +196,8 @@ describe("GET /api/v1/categories", () => {
 
     const first = await getCategories(user.id, "?limit=2");
     expect(first.body.items.map((item: { name: string }) => item.name)).toEqual([
-      "Category 4",
-      "Category 3",
+      "Category 0",
+      "Category 1",
     ]);
     expect(first.body.nextCursor).toEqual(expect.any(String));
 
@@ -189,7 +207,7 @@ describe("GET /api/v1/categories", () => {
     );
     expect(second.body.items.map((item: { name: string }) => item.name)).toEqual([
       "Category 2",
-      "Category 1",
+      "Category 3",
     ]);
     expect(second.body.nextCursor).toEqual(expect.any(String));
 
@@ -198,7 +216,7 @@ describe("GET /api/v1/categories", () => {
       `?limit=2&cursor=${encodeURIComponent(second.body.nextCursor)}`,
     );
     expect(third.body.items.map((item: { name: string }) => item.name)).toEqual([
-      "Category 0",
+      "Category 4",
     ]);
     expect(third.body.nextCursor).toBeNull();
 

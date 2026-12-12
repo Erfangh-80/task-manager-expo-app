@@ -10,13 +10,15 @@
 | Dependencies | [`01-authentication`](../01-authentication/specification.md), [`02-categories`](../02-categories/specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
-| Implementation status | Implemented provisionally in this feature slice; see §16 and the final delivery report. |
+| Implementation status | Core backend and frontend flows exist, with implementation-level choices still provisional. The 2026-12-12 update adds frontend category/exact-date/range filters and account-timezone overdue presentation when profile data is available. Frontend checks pass; PostgreSQL filter semantics were not verified. See `technical-design.md` and the system architecture for complete validation limits. |
 
 > **Authority note.** This document defines the product behavior of the Tasks feature. It is subordinate to `docs/specification.md` (§1.5–§1.7, §2.4, §3, §4.1, §5). If this document and the main specification conflict, the main specification wins and this document must be corrected. Task, Trash, Search, Dashboard, and Category behavior outside the approved Task contract is not redefined here.
 
-> **Decision status note.** The Tasks feature inherited an approved Task contract from the main specification but several implementation-level contract details were still open. Every recommendation in `product-decisions.md` is labelled **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Acceptance criteria marked **†** depend on a provisional decision. The implementation follows those provisional decisions consistently and records the resulting risks in §14.
+> **Decision status note.** The Tasks feature inherited an approved Task contract from the main specification but several implementation-level contract details remain open. Every recommendation in `product-decisions.md` is labelled **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Acceptance criteria marked **†** depend on a provisional decision. Current code follows some recommendations provisionally; it does not approve them. Keep the main specification's approved contracts separate from provisional implementation behavior.
+>
+> **Implementation/verification note.** The 2026-12-12 implementation update exposes category, exact due-date, and date-range controls in the frontend and wires them to the existing task-list request contract. The frontend also calculates the overdue badge using the account timezone when profile data is available; it suppresses the badge when the timezone is unknown rather than falling back to the device timezone. UI/request and fixed-instant timezone tests pass, but PostgreSQL filter semantics were not verified in this mission. These implementation notes do not change the product contract or resolve open questions; the main specification remains authoritative.
 
-> **Sequencing note.** Feature order is `01-authentication` → `02-categories` → `03-tasks`. Categories created the `UNIQUE (id, user_id)` composite target and reserved `task_categories` for this feature. Tasks is therefore the first feature allowed to create `task_categories` and to validate `categoryIds` against same-user ownership.
+> **Sequencing note.** The current folder labels and migration order follow the recommendation `01-authentication` → `02-categories` → `03-tasks`, but Product Owner approval remains open under `OQ-TASK-01` and `OQ-CAT-01`. The concrete implementation dependency is that Categories created the `UNIQUE (id, user_id)` target and the Tasks migration created `task_categories` with same-owner constraints. This repository state does not approve the feature-order decision.
 
 ---
 

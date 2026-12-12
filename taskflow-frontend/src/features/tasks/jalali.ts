@@ -41,7 +41,32 @@ function div(left: number, right: number): number {
   return Math.trunc(left / right);
 }
 
-export function todayGregorianDateOnly(now: Date = new Date()): string {
+export function todayGregorianDateOnly(
+  now: Date = new Date(),
+  timeZone?: string,
+): string {
+  if (timeZone) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        calendar: "gregory",
+        numberingSystem: "latn",
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).formatToParts(now);
+      const year = parts.find((part) => part.type === "year")?.value;
+      const month = parts.find((part) => part.type === "month")?.value;
+      const day = parts.find((part) => part.type === "day")?.value;
+
+      return year && month && day ? `${year}-${month}-${day}` : "";
+    } catch {
+      // An invalid/missing account timezone must not be replaced with the
+      // device timezone; an incorrect overdue label is worse than no label.
+      return "";
+    }
+  }
+
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
@@ -115,9 +140,126 @@ export function gregorianToJalali(
   return { year: jalaliYear, month, day };
 }
 
+function jalaliYearStartUtc(jalaliYear: number): number | null {
+  const gregorianYear = jalaliYear + 621;
+
+  for (let day = 19; day <= 22; day += 1) {
+    const candidate = Date.UTC(gregorianYear, 2, day);
+    const converted = gregorianToJalali(gregorianYear, 3, day);
+
+    if (
+      converted.year === jalaliYear &&
+      converted.month === 1 &&
+      converted.day === 1
+    ) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+function jalaliToGregorianDateOnly(
+  year: number,
+  month: number,
+  day: number,
+): string | null {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1
+  ) {
+    return null;
+  }
+
+  const yearStart = jalaliYearStartUtc(year);
+  const nextYearStart = jalaliYearStartUtc(year + 1);
+
+  if (yearStart === null || nextYearStart === null) {
+    return null;
+  }
+
+  const yearLength = (nextYearStart - yearStart) / 86_400_000;
+  const monthLength = month <= 6 ? 31 : month <= 11 ? 30 : yearLength - 336;
+
+  if (day > monthLength) {
+    return null;
+  }
+
+  const daysBeforeMonth =
+    month <= 6 ? (month - 1) * 31 : 186 + (month - 7) * 30;
+  const result = new Date(yearStart + (daysBeforeMonth + day - 1) * 86_400_000);
+  const gregorianYear = result.getUTCFullYear();
+  const gregorianMonth = String(result.getUTCMonth() + 1).padStart(2, "0");
+  const gregorianDay = String(result.getUTCDate()).padStart(2, "0");
+  const roundTrip = gregorianToJalali(
+    gregorianYear,
+    result.getUTCMonth() + 1,
+    result.getUTCDate(),
+  );
+
+  if (
+    roundTrip.year !== year ||
+    roundTrip.month !== month ||
+    roundTrip.day !== day
+  ) {
+    return null;
+  }
+
+  return `${gregorianYear}-${gregorianMonth}-${gregorianDay}`;
+}
+
 function toPersianDigits(value: string): string {
   return value.replace(/[0-9]/g, (digit) =>
     String.fromCharCode(0x06f0 + Number(digit)),
+  );
+}
+
+function toAsciiDigits(value: string): string {
+  return value.replace(/[\u06F0-\u06F9\u0660-\u0669]/g, (digit) => {
+    const codePoint = digit.charCodeAt(0);
+    const zero = codePoint >= 0x06f0 ? 0x06f0 : 0x0660;
+    return String(codePoint - zero);
+  });
+}
+
+export function formatJalaliInput(
+  value: string,
+  locale: "fa" | "en",
+): string {
+  if (!isValidGregorianDateOnly(value)) {
+    return "";
+  }
+
+  const [year, month, day] = value.split("-").map(Number);
+  const jalali = gregorianToJalali(year, month, day);
+  const formatted = [
+    String(jalali.year).padStart(4, "0"),
+    String(jalali.month).padStart(2, "0"),
+    String(jalali.day).padStart(2, "0"),
+  ].join("/");
+
+  return locale === "fa" ? toPersianDigits(formatted) : formatted;
+}
+
+export function parseJalaliDateInput(value: string): string | null {
+  const normalized = toAsciiDigits(value.trim());
+  const match = /^(\d{4})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{1,2})$/.exec(
+    normalized,
+  );
+
+  if (!match) {
+    return null;
+  }
+
+  return jalaliToGregorianDateOnly(
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
   );
 }
 

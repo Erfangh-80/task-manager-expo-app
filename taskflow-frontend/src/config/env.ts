@@ -3,6 +3,13 @@ import { Platform } from "react-native";
 
 const DEFAULT_API_PORT = 3000;
 const LOCAL_API_BASE_URL = `http://localhost:${DEFAULT_API_PORT}`;
+const LOOPBACK_HOSTS = new Set([
+  "localhost",
+  "127.0.0.1",
+  "::1",
+  "[::1]",
+  "0.0.0.0",
+]);
 const TUNNEL_HOST_SUFFIXES = [
   ".exp.direct",
   ".ngrok.io",
@@ -11,6 +18,14 @@ const TUNNEL_HOST_SUFFIXES = [
 
 function trimTrailingSlashes(value: string): string {
   return value.replace(/\/+$/, "");
+}
+
+function isLoopbackUrl(value: string): boolean {
+  try {
+    return LOOPBACK_HOSTS.has(new URL(value).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -86,9 +101,12 @@ export interface ApiBaseUrlOptions {
  * Resolves the TaskFlow API base URL.
  *
  * Priority:
- * 1. `EXPO_PUBLIC_API_BASE_URL` when set (required for production and for
- *    tunnels or a non-default API port/host).
- * 2. Web development: `http://localhost:3000`.
+ * 1. A non-loopback `EXPO_PUBLIC_API_BASE_URL` when set (required for a
+ *    separate production API host, tunnels, or a non-default API port/host).
+ * 2. Web: same-origin relative requests. Metro proxies `/api/*` and `/health`
+ *    to the backend in development; production hosting must provide the same
+ *    reverse-proxy routes. Loopback API URLs are ignored on web so browser
+ *    requests never target the user's own machine.
  * 3. Native development in Expo Go: the Metro host with port 3000, which is
  *    the development computer's reachable LAN address.
  *
@@ -100,15 +118,18 @@ export function resolveApiBaseUrl(
   options: ApiBaseUrlOptions = {},
 ): string {
   const configured = value?.trim();
+  const platform = options.platform ?? Platform.OS;
 
   if (configured) {
+    if (platform === "web" && isLoopbackUrl(configured)) {
+      return "";
+    }
+
     return trimTrailingSlashes(configured);
   }
 
-  const platform = options.platform ?? Platform.OS;
-
   if (platform === "web") {
-    return LOCAL_API_BASE_URL;
+    return "";
   }
 
   const isDev =
@@ -137,5 +158,7 @@ export const env = {
 // Public configuration only; never log tokens or secrets. This makes it easy to
 // confirm the URL a physical device is using in the Expo/Metro console.
 if (__DEV__) {
-  console.log(`[taskflow-frontend] API base URL: ${env.apiBaseUrl}`);
+  console.log(
+    `[taskflow-frontend] API base URL: ${env.apiBaseUrl || "same-origin"}`,
+  );
 }

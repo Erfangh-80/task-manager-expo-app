@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { z } from "zod";
 
-const MAX_ACCESS_TOKEN_TTL_SECONDS = 900;
+const APPROVED_ACCESS_TOKEN_TTL_SECONDS = 900;
 const TTL_PATTERN = /^(\d+)(s|m|h)$/;
 
 /**
@@ -83,8 +83,8 @@ export function parseAccessTokenTtl(value: string): number {
     throw new Error("AUTH_ACCESS_TOKEN_TTL must be greater than zero");
   }
 
-  if (seconds > MAX_ACCESS_TOKEN_TTL_SECONDS) {
-    throw new Error("AUTH_ACCESS_TOKEN_TTL must be at most 15 minutes (900 seconds)");
+  if (seconds !== APPROVED_ACCESS_TOKEN_TTL_SECONDS) {
+    throw new Error("AUTH_ACCESS_TOKEN_TTL must be exactly 15 minutes (900 seconds)");
   }
 
   return seconds;

@@ -7,16 +7,16 @@
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
-| Architecture context | [`docs/architecture/system-architecture.md`](../../system-architecture.md) |
+| Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Dependencies | [`01-authentication`](../01-authentication/technical-design.md), [`02-categories`](../02-categories/technical-design.md) |
-| Implementation status | Backend and frontend implemented with tests; see §7 for validation commands and §8 for known limits |
-| Last reviewed | 2026-12-10 |
+| Implementation status | Backend and frontend source plus tests exist; Feature 03 remains provisional. The frontend now has category/date-range filters and account-timezone overdue presentation when timezone data is available. Test, build, and migration results are recorded in §7 and the system architecture; test-file existence is not a pass result. |
+| Last reconciled | 2026-12-12 |
 
 > **Authority.** The main specification and the Tasks Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is invented here.
 
 > **Provisional decisions.** `OQ-TASK-02`–`07`, `11`, and `15` were applied provisionally to unblock delivery. They are logged in `product-decisions.md` §7.2 and marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Code and tests follow them consistently.
 
-> **Independence.** `taskflow-frontend` and `taskflow-backend` remain separate projects with independent `package.json`, lockfiles, TypeScript configs, tests, and Git history. HTTP JSON is the only integration boundary; request/response types are declared in both projects. No shared runtime package is introduced.
+> **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. Backend and frontend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the only runtime integration boundary.
 
 ---
 
@@ -49,6 +49,8 @@ Tasks adds the core user-owned work item and the first use of `task_categories`.
 - Full loading/empty/no-results/error/retry/refreshing/success states.
 - Abort controllers and request-id guards drop stale responses; submit guards prevent duplicates.
 - Persian-first RTL, English LTR, Jalali due-date display, accessible labels/roles/states.
+- The task-list filter panel includes category, exact Gregorian due date, and date-range inputs; valid selections serialize to the existing task-list query contract.
+- The row overdue label uses the account timezone when present and is suppressed when timezone data is unavailable; no profile endpoint is added for cold restoration.
 - Reuses `requestWithAuth`, `ApiError`, `FormField`, `SubmitButton`, `FormError`, `ConfirmDialog`, i18n, and theme tokens.
 
 ---
@@ -645,14 +647,14 @@ Query construction uses `URLSearchParams`; undefined values are omitted. Types m
 - Interactive rows use `accessibilityRole="button"` with clear labels/hints.
 - Status/priority groups use radio semantics and `accessibilityState`.
 - Errors use `accessibilityRole="alert"` and `accessibilityLiveRegion="polite"`.
-- All touch targets are at least 44×44 through `layout.minTouchTarget`.
+- Interactive targets use the shared 48×48 logical-unit minimum through `layout.minTouchTarget`.
 - Status is conveyed by text labels; category color is never the only identifier.
 - Decorative glyphs are hidden from assistive technology.
 - Loading spinners have labels.
 
 ### 4.11 Design system and visual rules
 
-- Reuses teal/warm-accent tokens, surface cards, 12–24 px radii, and spacing scale.
+- Reuses the shared purple/indigo light/dark token system, semantic surfaces, 10–28 px radii, spacing scale, and shared icon/button components; see [`docs/design-system.md`](../../design-system.md). Token values are provisional because the visual reference image was unavailable in the implementation workspace.
 - Priority uses text + optional restrained accent, not color alone.
 - Overdue uses error copy plus icon/text; no flashing or motion.
 - Rows are memoized with stable callbacks to keep list scrolling smooth.
@@ -665,7 +667,7 @@ Query construction uses `URLSearchParams`; undefined values are omitted. Types m
 | `tdd` | Behavior-first test slices; RED/GREEN/REFACTOR; tests added to real npm scripts; ownership/error/edge cases tested. |
 | `security-best-practices` | Server-side authorization, ownership in every query, same-user validation, no mass assignment, input validation, no secrets in logs/errors, composite DB FKs, LIKE escaping. |
 | `vercel-react-native-skills` | Virtualized `FlatList` (no new list dependency), memoized rows, stable callbacks, `Pressable`, safe-area-aware screens, minimal state, text inside `Text`, style tokens. |
-| `ui-ux-pro-max` | Teal productivity palette, clear hierarchy, 44 px targets, visible focus/pressed states, explicit empty/error/loading states, accessible labels and non-color status cues, RTL mirroring. |
+| `ui-ux-pro-max` | Purple/indigo productivity palette, clear hierarchy, 48 logical-unit targets, visible focus/pressed states, explicit empty/error/loading states, accessible labels and non-color status cues, RTL mirroring. |
 
 **Conflict resolution:** The RN skill prefers `LegendList`/`FlashList`; the project forbids new dependencies, so `FlatList` is the virtualized compromise. The skill also recommends React Compiler-aware memoization; the project has not enabled React Compiler, so explicit `memo`/`useCallback` are used.
 
@@ -875,6 +877,23 @@ Result: `No difference detected.` The trigram index is declared in the Prisma
 schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
 "tasks_search_key_trgm_idx")`, so the raw SQL index and the Prisma schema agree.
 
+The schema-drift result above is a historical record; it was not rerun in this
+mission. No database operation was performed during the 2026-12-12 reconciliation.
+
+### 7.2.1 Reconciliation validation (2026-12-12)
+
+- Frontend `npm run test`: **24 suites / 146 tests passed**. Frontend `npm run typecheck`, `npm run lint`, and the Expo web export `npm run build` also passed. No native/device build was run.
+- Backend `npm run lint`: **passed**. Focused non-database checks passed **6 files / 24 tests**, including task date-filter intersections and mocked database-safety probes.
+- Backend `npm run test:unit`: **partial / nonzero exit** — 16 files / 199 tests passed; `tests/health.test.ts` could not import the missing generated Prisma client and ran 0 tests. This command did not run migrations or connect to PostgreSQL.
+- Prisma generation failed on an engine-download TLS disconnect. A direct backend `tsc --noEmit` attempt fails because the generated Prisma client/types are absent (with dependent implicit-`any` diagnostics); backend typecheck/build and Prisma validation/migration status are therefore not verified. No DB integration test ran because no safe test database was available.
+
+### 7.2.2 Design-system harmonization validation (2026-12-12)
+
+- Frontend Jest: **29 suites / 172 tests passed**. Frontend typecheck and lint passed with no warnings; Expo web export passed. Coverage adds accessible password reveal independence/focus, theme recoloring, More preferences, bottom-navigation/FAB routes and RTL mirroring.
+- Backend lint passed; the focused PostgreSQL-safety unit checks passed **3 files / 10 tests**. Isolated strict TypeScript checks passed for the DB probe adapter and migration-order test.
+- Full backend `npm run typecheck` remains blocked before `tsc`: Prisma generation could not fetch the schema-engine checksum over TLS from `binaries.prisma.sh`. Direct full `tsc --noEmit` also reports absent ignored generated Prisma-client types and dependent implicit-`any` diagnostics in application and Prisma-backed test files. Do not claim full backend typecheck/build passed.
+- No database connection, migration, schema/API/business-logic change, native/device build or mockup comparison occurred. The referenced mockup image was unavailable; palette values remain provisional until it can be reviewed.
+
 ### 7.3 Known limits / follow-ups
 
 - Product Owner approval is pending for all `OQ-TASK-*` provisional choices.
@@ -882,7 +901,10 @@ schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
 - `pg_trgm` must be available in deployment images.
 - Page-based pagination may need revisiting at scale.
 - Jalali input is a Gregorian ISO text field with Jalali preview, not a full Jalali picker.
-- Quick completion toggle and completion timestamps are not implemented.
+- Backend completion timestamps are server-managed on task status transitions and constrained by the database. The frontend has no quick completion toggle; this is tied to still-open `OQ-TASK-10` and is not treated as a missing approved requirement. No separate `completedAt` display is defined while `OQ-TASK-12` remains open.
+- The task UI now exposes category, exact due-date, and due-date range controls in an expandable filter panel, validates date-only input, and sends the corresponding `categoryId`, `dueDate`, `dueFrom`, and `dueTo` query fields. Frontend UI/API tests cover this wiring; PostgreSQL filter semantics remain unverified because no safe test database was available.
+- `TaskRow` compares due dates against the account timezone when that value is present; missing/invalid timezone suppresses the overdue label. Cold token restoration does not restore profile data, so an account timezone may be unavailable after restart. No profile endpoint is approved.
+- The frontend now consumes active light/dark semantic theme tokens across auth, home, category, task, Trash, dialog, and app-shell surfaces. The full current frontend test/lint/typecheck/export evidence is recorded in `docs/design-system.md` and the architecture validation table; physical device and source-mockup review are still outstanding.
 
 ### 7.4 Out-of-scope items (do not implement here)
 

@@ -13,12 +13,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { formatJalaliInstant } from "../jalali";
 import { TasksEmptyState } from "../components/TasksEmptyState";
 import { TasksErrorState } from "../components/TasksErrorState";
@@ -37,6 +38,9 @@ const TrashRow = memo(function TrashRow({
   onRestore,
   restoring,
 }: TrashRowProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl, locale } = useI18n();
   const deletedLabel = task.deletedAt
     ? formatJalaliInstant(task.deletedAt, locale)
@@ -84,10 +88,15 @@ const TrashRow = memo(function TrashRow({
 });
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
+
   return <View style={styles.separator} />;
 }
 
 export function TrashScreen() {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -253,148 +262,150 @@ export function TrashScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 24,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  iconButton: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  backGlyph: {
-    fontSize: 28,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  loadingLabel: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  notice: {
-    ...typography.small,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-  },
-  noticeError: {
-    color: colors.error,
-    backgroundColor: colors.errorBackground,
-    borderColor: colors.errorBorder,
-  },
-  listContent: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxxl,
-    paddingTop: spacing.sm,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-    justifyContent: "center",
-  },
-  row: {
-    alignItems: "center",
-    gap: spacing.md,
-    padding: spacing.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderCurve: "continuous",
-  },
-  rowText: {
-    flex: 1,
-    gap: spacing.xs,
-  },
-  rowTitle: {
-    ...typography.body,
-    fontWeight: "700",
-    color: colors.foreground,
-  },
-  rowMeta: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  restoreButton: {
-    minHeight: layout.minTouchTarget,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  restoreLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  separator: {
-    height: spacing.md,
-  },
-  footer: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.xl,
-  },
-  footerLabel: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-    textAlign: "center",
-  },
-  retryButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  retryLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      alignItems: "center",
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    headerText: {
+      flex: 1,
+      gap: spacing.xxs,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 24,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    iconButton: {
+      width: layout.minTouchTarget,
+      height: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: radii.md,
+    },
+    backGlyph: {
+      fontSize: 28,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    loadingLabel: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    notice: {
+      ...typography.small,
+      marginHorizontal: spacing.xl,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+    },
+    noticeError: {
+      color: colors.error,
+      backgroundColor: colors.errorBackground,
+      borderColor: colors.errorBorder,
+    },
+    listContent: {
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.xxxl,
+      paddingTop: spacing.sm,
+    },
+    listContentEmpty: {
+      flexGrow: 1,
+      justifyContent: "center",
+    },
+    row: {
+      alignItems: "center",
+      gap: spacing.md,
+      padding: spacing.lg,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderCurve: "continuous",
+    },
+    rowText: {
+      flex: 1,
+      gap: spacing.xs,
+    },
+    rowTitle: {
+      ...typography.body,
+      fontWeight: "700",
+      color: colors.foreground,
+    },
+    rowMeta: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    restoreButton: {
+      minHeight: layout.minTouchTarget,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    restoreLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    disabled: {
+      opacity: 0.6,
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+    separator: {
+      height: spacing.md,
+    },
+    footer: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.xl,
+    },
+    footerLabel: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+      textAlign: "center",
+    },
+    retryButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    retryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+  });
+}

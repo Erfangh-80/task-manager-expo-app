@@ -47,14 +47,27 @@ describe("resolveApiBaseUrl", () => {
     ).toBe("https://api.example.com");
   });
 
-  it("uses localhost for web development when unset", () => {
+  it("uses a same-origin relative base for web when unset", () => {
     expect(
       resolveApiBaseUrl(undefined, {
         platform: "web",
         devHostUri: "192.168.0.9:8081",
         isDev: true,
       }),
-    ).toBe("http://localhost:3000");
+    ).toBe("");
+  });
+
+  it.each([
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://[::1]:3000",
+  ])("ignores loopback API URL %s on web so requests stay same-origin", (url) => {
+    expect(
+      resolveApiBaseUrl(url, {
+        platform: "web",
+        isDev: true,
+      }),
+    ).toBe("");
   });
 
   it("uses the Metro host for a physical device in development", () => {

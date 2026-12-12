@@ -8,12 +8,13 @@ import {
 } from "../../../i18n";
 import {
   categoryPalette,
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 
 interface ColorPickerProps {
   value: string | null;
@@ -28,6 +29,8 @@ export function ColorPicker({
   error,
   testID = "category-color",
 }: ColorPickerProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
 
   return (
@@ -102,66 +105,68 @@ export function ColorPicker({
   );
 }
 
-const styles = StyleSheet.create({
-  field: {
-    gap: spacing.sm,
-  },
-  label: {
-    ...typography.label,
-    color: colors.foreground,
-  },
-  options: {
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.md,
-  },
-  swatch: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: "transparent",
-  },
-  selected: {
-    borderColor: colors.foreground,
-  },
-  pressed: {
-    opacity: 0.8,
-  },
-  selectedDot: {
-    width: 10,
-    height: 10,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-  },
-  noColor: {
-    minHeight: layout.minTouchTarget,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
-  },
-  noColorDot: {
-    width: 16,
-    height: 16,
-    borderRadius: radii.pill,
-    borderWidth: 2,
-    borderColor: colors.foregroundSubtle,
-    backgroundColor: colors.surface,
-  },
-  noColorLabel: {
-    ...typography.small,
-    fontWeight: "600",
-    color: colors.foreground,
-  },
-  error: {
-    ...typography.small,
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    field: {
+      gap: spacing.sm,
+    },
+    label: {
+      ...typography.label,
+      color: colors.foreground,
+    },
+    options: {
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.md,
+    },
+    swatch: {
+      width: layout.minTouchTarget,
+      height: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      borderColor: "transparent",
+    },
+    selected: {
+      borderColor: colors.foreground,
+    },
+    pressed: {
+      opacity: 0.8,
+    },
+    selectedDot: {
+      width: 10,
+      height: 10,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surface,
+    },
+    noColor: {
+      minHeight: layout.minTouchTarget,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+    },
+    noColorDot: {
+      width: 16,
+      height: 16,
+      borderRadius: radii.pill,
+      borderWidth: 2,
+      borderColor: colors.foregroundSubtle,
+      backgroundColor: colors.surface,
+    },
+    noColorLabel: {
+      ...typography.small,
+      fontWeight: "600",
+      color: colors.foreground,
+    },
+    error: {
+      ...typography.small,
+      color: colors.error,
+    },
+  });
+}

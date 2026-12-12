@@ -2,10 +2,14 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { textDirectionStyle, useI18n } from "../i18n";
-import { colors, spacing, typography } from "../theme/tokens";
+import { spacing, typography, type ColorTokens } from "../theme/tokens";
+import { useThemedStyles, useTheme } from "../theme/ThemeProvider";
 import { Brand } from "./Brand";
 
 export function LoadingScreen() {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const insets = useSafeAreaInsets();
 
@@ -29,17 +33,19 @@ export function LoadingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.lg,
-    paddingHorizontal: spacing.xxl,
-    backgroundColor: colors.background,
-  },
-  label: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.lg,
+      paddingHorizontal: spacing.xxl,
+      backgroundColor: colors.background,
+    },
+    label: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+  });
+}

@@ -3,18 +3,18 @@
 | Field | Value |
 |---|---|
 | Feature | `01-authentication` |
-| Status | Implementation-ready design; not implemented |
+| Status | Core lifecycle implemented; open decisions and verification status remain explicit |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
-| Implementation status | No authentication code, database models, migrations, or endpoints exist yet. The backend exposes health endpoints only; the frontend is a static shell. |
+| Implementation status | Core registration/login/refresh/logout code, auth middleware, Prisma models/migrations, Expo auth flows, and automated test files exist. Current verification results and known limitations are recorded in §1.6 and the system architecture; source/test existence does not mean checks passed. |
 | Design scope | Core authentication: registration, login, refresh rotation/reuse detection, logout, access-token middleware, and the corresponding mobile flows. |
-| Last reviewed | 2026-12-06 (independent audit follow-up; design only, not implemented) |
+| Last reconciled | 2026-12-12 (source, status, and validation reconciliation) |
 
 > **Authority.** The approved main specification and Authentication Feature Specification define product behavior. This document defines implementation only. If this design and the approved specifications conflict, the specifications win and this design must be corrected. No product behavior is introduced here.
 
-> **Independence.** `taskflow-frontend` and `taskflow-backend` remain separate projects with independent `package.json`, lockfile, TypeScript config, tests, and Git history. There is no monorepo tooling, shared runtime package, or cross-project source import. HTTP JSON is the only integration boundary; request/response types are intentionally declared in both projects.
+> **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. The frontend and backend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the only runtime integration boundary; request/response types are declared in both projects.
 
 ---
 
@@ -91,7 +91,7 @@ If this design conflicts with an approved source, the approved source wins and t
 - Password change, password reset, session listing, single-session revoke, revoke-all, and admin/deactivation endpoints (`OQ-17`).
 - Task, category, dashboard, profile, and settings features.
 - Cookies, cookie-based sessions, CSRF tokens, and browser session storage.
-- Rate limiting, account lockout, and brute-force infrastructure (`OQ-21`).
+- A product-approved rate-limit policy and production abuse infrastructure remain unresolved under `OQ-21`. The current source contains only a provisional per-process, per-route IP limiter; it does not add account lockout or per-identifier limits and does not settle the product decision.
 - Audit table/schema/retention (`OQ-11`); this design uses structured server logs.
 - Key rotation, asymmetric JWT algorithms, token encryption at rest, and external secret managers.
 - Email delivery, email verification, password breach screening, MFA, and social login.
@@ -150,16 +150,18 @@ flowchart LR
 3. On success, the client atomically replaces the SecureStore value and updates the in-memory access token.
 4. On any `401`, the client clears SecureStore and memory, then routes to login.
 
-### 1.6 Implemented vs planned
+### 1.6 Current implementation and verification status
 
-| Area | Current state | Planned by this design |
+| Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Backend app factory, error handler, health routes | Implemented | Extend error envelope handling and mount auth router. |
-| Backend env validation | Implemented for `NODE_ENV`, `PORT`, `DATABASE_URL` | Add auth secrets and access-token TTL validation. |
-| Prisma client and connectivity | Implemented; schema has no models | Add auth models, enums, migration, indexes, and constraints. |
-| Frontend app shell and minimal API client | Implemented | Add auth-aware client, providers, routes, screens, storage, i18n. |
-| Auth endpoints/models/migrations | Not implemented | Added by the slices in §5. |
-| Rate limiting/audit table/CORS | Not implemented | Explicitly out of scope; see §7.6. |
+| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. | Backend lint passes. `npm run test:unit` is partial/nonzero: 16 files / 199 tests passed, while `tests/health.test.ts` could not import the missing generated Prisma client and ran 0 tests. No integration tests or database operations ran. |
+| Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma generation failed on an engine-download TLS disconnect. Direct `tsc --noEmit` also fails because the generated client/types are absent, with dependent implicit-`any` diagnostics; Prisma validation, migration status, full typecheck/build, and database behavior remain unverified. |
+| Auth API | Registration, login, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. | The auth unit suites, including the focused rate-limit Supertest test, pass. The Prisma-dependent health suite blocks a clean full backend unit run; integration behavior was not tested. |
+| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, and in-memory access token exist. | Frontend tests, typecheck, lint, and Expo web export pass; no native/device runtime check was run. On cold restore, refresh returns tokens only; user profile fields are not reloaded because there is no approved profile endpoint. |
+| Rate limiting | A provisional per-process fixed-window limiter is now wired to public register/login/refresh routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | The focused Supertest test passes for all three routes, IP isolation, route-specific budgets, and the `429`/`Retry-After` envelope. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
+| Security audit persistence | Reuse/security events are structured application logs; there is no durable audit table. | `OQ-11` remains open; do not describe logging as durable audit storage. |
+
+This table records source state, not product approval. The decision brief remains authoritative for the 13 decided and 10 open authentication questions.
 
 ### 1.7 Implementation style
 
@@ -1045,7 +1047,7 @@ Concurrency expectations:
 
 Any future auth operation that locks a session and a user must use the same **session → user** order as refresh. A future password-change/reset or session-management feature (out of scope here, `OQ-17`) must not lock user → sessions without a documented safe alternative.
 
-**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. Deferred and explicitly not implemented: rate limiting, account lockout, CAPTCHA, WAF, and IP reputation (`OQ-21`). The feature must not be described as production-hardened until `OQ-21` is decided and implemented.
+**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. The source also has a **provisional** in-process fixed-window limiter keyed by `request.ip` for public register/login/refresh, with separate route budgets of 10 requests per 60 seconds and a `429 TOO_MANY_REQUESTS` response carrying `Retry-After`; it does not lock accounts. This does not resolve `OQ-21`: the threshold is unapproved, the suggested per-identifier component is absent, no shared store is used, Express `trust proxy` is not configured in application source, and trusted-proxy/multi-process deployment behavior has not been validated. CAPTCHA, WAF, and IP reputation are not implemented. Do not describe the feature as production-hardened until `OQ-21` and related production controls are decided and verified.
 
 ### 3.11 Cookies and CSRF
 
@@ -1065,7 +1067,7 @@ Any future auth operation that locks a session and a user must use the same **se
 - The response mapper is allow-list based; it never spreads a Prisma user/session object.
 - `userAgent`/IP metadata are best-effort and must not be trusted for authorization.
 - Error details are structured and scrubbed; 500 responses never expose internals.
-- Rate limiting/lockout is not implemented (`OQ-21`); this is a production blocker, not a reason to weaken error semantics.
+- A provisional per-process, per-route IP limiter exists for public register/login/refresh. Account lockout, per-identifier controls, shared state, and verified reverse-proxy address handling do not. Keep `OQ-21` open; this implementation does not approve its threshold or production policy.
 
 ### 3.13 Logging
 
@@ -1837,7 +1839,7 @@ The existing `taskflow-frontend/__tests__/home-screen.test.tsx` must be updated 
 
 | Variable | Required | Example | Purpose |
 |---|---|---|---|
-| `EXPO_PUBLIC_API_BASE_URL` | No | `http://localhost:3000` | Existing public API base URL. No secrets. |
+| `EXPO_PUBLIC_API_BASE_URL` | No | `https://api.example.com` | Optional public API origin. If unset, web uses same-origin API paths (Metro proxies in development; production hosting supplies a reverse proxy) and native Expo Go derives the backend host from Metro. Loopback URLs are ignored on web. This is public configuration; no secrets. |
 
 SecureStore keys (not environment variables):
 
@@ -1914,7 +1916,7 @@ npm run build
 - Admin/deactivation endpoint; tests use direct DB updates only.
 - `/auth/me`, profile, avatar, or user-settings endpoints.
 - Tasks/categories/dashboard.
-- Rate limiting, lockout, CAPTCHA, WAF, IP reputation.
+- Product-approved rate-limit policy, account lockout, distributed/shared-store limits, CAPTCHA, WAF, and IP reputation. The provisional in-process IP limiter is documented in §1.6; it does not resolve `OQ-21`.
 - Audit table, retention policy, SIEM integration.
 - Email verification, password reset email, breach screening.
 - MFA, social login, passkeys, biometrics.
@@ -1934,7 +1936,7 @@ npm run build
 | `OQ-15` device metadata limits | Open | Type/platform validation plus provisional length caps. | Blocks strict device-metadata validation; caps need approval. |
 | `OQ-18` lost-refresh-response grace | Open | Strict reuse detection; no grace/idempotency key. | A lost response can force re-authentication; accepted for now. |
 | `OQ-19` `ROTATED` reason | Open | Do not set `ROTATED`; rotation uses `used_at`/`replaced_by_token_id`. | Enum value remains unused. |
-| `OQ-21` rate limiting/lockout | Open | Not implemented. | Production security blocker; must be resolved before release. |
+| `OQ-21` rate limiting/lockout | Open | Provisional in-process per-route IP window (10 requests/60 seconds) on register/login/refresh; responds with `429` and `Retry-After`; no account lockout or per-identifier limit. | Threshold and policy are unapproved; shared state, proxy configuration, and deployment behavior are unverified. Resolve before production hardening. |
 | `OQ-22` unknown fields/content type | Open | Zod strips unknown fields; JSON only; no `415`. | Blocks strict request-shape hardening. |
 | `OQ-23` session-expiry marking | Open | Derive expiry from `expires_at`; do not mutate the session row. | Confirm before adding expiry cleanup/session marking. |
 | Deactivation → reactivation | Not specified | No session-row revocation on deactivation; refresh is blocked only while `is_active = false`. | If a future reactivation flow should invalidate old sessions permanently, it needs an approved revocation reason/flow. |

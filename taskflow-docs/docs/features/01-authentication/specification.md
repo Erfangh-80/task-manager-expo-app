@@ -7,7 +7,7 @@
 | Feature owner | Product Owner |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Related architecture | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
-| Implementation status | Not implemented. The backend currently exposes health endpoints only; the frontend is a static shell. |
+| Implementation status | Core lifecycle is implemented in source; validation status is recorded in `technical-design.md` and the architecture document. This status is not a claim that tests passed. |
 | Technical design | [`technical-design.md`](technical-design.md) |
 
 > **Authority note.** This document defines the product behavior of the Authentication feature. It is subordinate to the approved main specification in `docs/specification.md`. If this document and the main specification conflict, the main specification wins and this document must be corrected. This document does not replace the main specification and does not restate unrelated Task, Category, Dashboard, or session-management features.
@@ -54,7 +54,7 @@ Authentication also defines how TaskFlow behaves when credentials or tokens are 
 - Refresh capability is revoked immediately on logout, revocation, compromise detection, password change, or password reset.
 - An already-issued access token remains usable until its short expiry (maximum 15 minutes in MVP). This is an explicit approved decision (main spec §6).
 
-The feature is currently **not implemented**. The bootstrap backend exposes only `GET /health` and `GET /health/db`; the frontend contains a static shell and a minimal HTTP client. This document defines target product behavior and contract expectations for implementation.
+The core authentication lifecycle is present in source: the backend provides registration, login, refresh, logout, and access-token middleware; the Expo app provides auth screens, token refresh coordination, guarded routes, and native refresh-token storage. This describes implementation existence only—not successful verification or approval of open questions. See the technical design and system architecture for current limitations and validation status.
 
 ### 1.2 Goals
 
@@ -669,7 +669,7 @@ The error envelope is `{ "error": { "code", "message", "details"? } }` with `app
 - Access token: JWT with `sub`, `sid`, `iat`, `exp`; lifetime ≤15 minutes.
 - Refresh token: opaque string; JSON body only.
 - Error codes: machine-readable code from §12.1.
-- Current backend implementation: only `GET /health` and `GET /health/db` exist. The endpoints below are the approved **target contract**, not implemented behavior.
+- Current backend source mounts the registration, login, refresh, and logout routes under `/api/v1/auth`. The endpoint definitions below remain the approved **product contract**, not a claim that every behavior is fully verified; current test/build/database limitations are recorded in `technical-design.md` and the system architecture.
 
 ### 14.2 In-Scope Endpoint Summary
 
@@ -1006,15 +1006,15 @@ Before an authentication implementation is considered complete:
 |---|---|---|
 | Approved main specification | Normative source for schema, contracts, error codes, security decisions, and locked decisions. | Present: `docs/specification.md`. |
 | Security ADR | Must select Argon2id vs bcrypt and define password/security policy. | Algorithm decided as Argon2id (OQ-10); parameter values remain a Technical Design/security ADR detail. |
-| Auth data model | Requires `users`, `user_sessions`, and `refresh_tokens` with the approved constraints/indexes. | Defined in the main spec; not implemented (Prisma schema has no models). |
-| Audit mechanism | Reuse detection must be audited. | No audit entity/mechanism defined; OQ-11. |
-| Expo SecureStore | Required refresh-token storage on device. | Not currently in `taskflow-frontend` dependencies; adding it belongs to implementation. |
+| Auth data model | Requires `users`, `user_sessions`, and `refresh_tokens` with the approved constraints/indexes. | Prisma models and committed migrations exist; client generation and database validation remain unverified in this mission. |
+| Audit mechanism | Reuse detection must be audited. | Structured security/reuse logs exist; no durable audit entity/store is defined; OQ-11 remains open. |
+| Expo SecureStore | Required refresh-token storage on device. | Present as a frontend dependency and used for native refresh-token storage; native/device runtime was not tested in this mission. |
 | HTTPS / deployment | Required for token transport. | Not part of the local bootstrap; must be provided by deployment. |
-| PostgreSQL | Server-side session/token state and transaction/locking requirements. | Local Docker Compose exists; product tables not implemented. |
+| PostgreSQL | Server-side session/token state and transaction/locking requirements. | Local Docker Compose and product migrations exist; no database connection or integration test ran in this mission. |
 | Time source | Session/token expiry and audit timestamps. | Server time; clock-skew policy not defined. |
 | Error envelope decision | Client must reliably branch on `INVALID_REFRESH_TOKEN` vs `SESSION_COMPROMISED`. | Decided: `{ error: { code, message, details? } }` (OQ-13). |
 | TTL configuration | Access token (≤15m), refresh token, and absolute session lifetime. | Session/refresh lifetime decided as 30 days (OQ-09); exact access-token TTL remains unresolved within the 15-minute maximum (OQ-08). |
-| Rate limiting / abuse controls | Production protection of login/refresh. | Not specified (OQ-21). |
+| Rate limiting / abuse controls | Production protection of login/refresh. | The approved product policy remains unspecified (`OQ-21`). Current source has a provisional per-process, per-route IP limit of 10 requests/60 seconds with `429`/`Retry-After`; this does not resolve or amend the product contract. |
 
 ### 17.2 Assumptions
 

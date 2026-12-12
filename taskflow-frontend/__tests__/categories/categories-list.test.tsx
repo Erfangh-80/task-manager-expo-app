@@ -41,6 +41,7 @@ const category = (
   id,
   name,
   color,
+  taskCount: 0,
   createdAt: "2026-12-07T10:00:00.000Z",
   updatedAt: "2026-12-07T10:00:00.000Z",
 });
@@ -247,7 +248,9 @@ describe("CategoriesScreen", () => {
     await renderScreen();
     await waitFor(() => expect(screen.getByText("Two")).toBeTruthy());
 
-    fireEvent(screen.getByTestId("categories-list"), "onEndReached");
+    await act(async () => {
+      fireEvent(screen.getByTestId("categories-list"), "onEndReached");
+    });
 
     await waitFor(() => expect(screen.getByText("Three")).toBeTruthy());
     expect(mockApi.list).toHaveBeenLastCalledWith({
@@ -284,5 +287,39 @@ describe("CategoriesScreen", () => {
       { q: undefined, limit: 50 },
       expect.anything(),
     );
+  });
+
+  it("keeps the existing list and offers a refresh retry after a refresh error", async () => {
+    mockApi.list
+      .mockResolvedValueOnce({
+        items: [category("cat-1", "Work")],
+        nextCursor: null,
+      })
+      .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce({
+        items: [category("cat-1", "Work")],
+        nextCursor: null,
+      });
+
+    await renderScreen();
+    await waitFor(() => expect(screen.getByText("Work")).toBeTruthy());
+
+    const list = screen.getByTestId("categories-list");
+
+    await act(async () => {
+      list.props.refreshControl.props.onRefresh();
+    });
+
+    await waitFor(() =>
+      expect(screen.getByTestId("categories-refresh-error")).toBeTruthy(),
+    );
+    expect(screen.getByText("Work")).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId("categories-refresh-error-retry"));
+
+    await waitFor(() =>
+      expect(screen.queryByTestId("categories-refresh-error")).toBeNull(),
+    );
+    expect(screen.getByText("Work")).toBeTruthy();
   });
 });

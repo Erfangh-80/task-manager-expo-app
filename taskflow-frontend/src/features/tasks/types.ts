@@ -3,8 +3,6 @@ export type TaskPriority = "LOW" | "MEDIUM" | "HIGH" | "URGENT";
 
 export type TaskSort =
   | "default"
-  | "priority"
-  | "-priority"
   | "dueDate"
   | "-dueDate"
   | "createdAt"
@@ -47,6 +45,9 @@ export interface TaskFilters {
   status?: TaskStatus;
   priority?: TaskPriority;
   categoryId?: string;
+  dueDate?: string;
+  dueFrom?: string;
+  dueTo?: string;
   today?: boolean;
   overdue?: boolean;
   sort?: TaskSort;

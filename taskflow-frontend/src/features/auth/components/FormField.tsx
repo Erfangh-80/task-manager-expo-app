@@ -1,12 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { ComponentRef, RefObject } from "react";
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { TextInputProps } from "react-native";
 
 import {
@@ -16,14 +10,16 @@ import {
   useI18n,
 } from "../../../i18n";
 import type { MessageKey } from "../../../i18n";
+import { IconButton } from "../../../components/ui/IconButton";
 import {
-  colors,
   layout,
   radii,
   shadows,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 
 interface FormFieldProps {
   label: string;
@@ -68,9 +64,15 @@ export function FormField({
   ltrInput,
   inputRef,
 }: FormFieldProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const localInputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const activeInputRef = inputRef ?? localInputRef;
+  const preserveFocusOnReveal = useRef(false);
   const isSecret = Boolean(secureTextEntry);
   const helperText = error ? t(error) : helper;
 
@@ -87,11 +89,18 @@ export function FormField({
         ]}
       >
         <TextInput
-          ref={inputRef}
+          ref={activeInputRef}
           testID={testID}
           value={value}
           onChangeText={onChangeText}
           onBlur={() => {
+            if (preserveFocusOnReveal.current) {
+              preserveFocusOnReveal.current = false;
+              setFocused(true);
+              activeInputRef.current?.focus();
+              return;
+            }
+
             setFocused(false);
             onBlur?.();
           }}
@@ -114,30 +123,29 @@ export function FormField({
         />
 
         {isSecret ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t(
+          <IconButton
+            name={revealed ? "eyeOff" : "eye"}
+            label={t(
               revealed
                 ? "auth.fields.hidePassword"
                 : "auth.fields.showPassword",
             )}
-            accessibilityState={{ selected: revealed }}
+            selected={revealed}
             testID={testID ? `${testID}-visibility` : undefined}
-            hitSlop={8}
-            onPress={() => setRevealed((current) => !current)}
-            style={({ pressed }) => [
-              styles.revealButton,
-              pressed && styles.revealButtonPressed,
-            ]}
-          >
-            <Text style={styles.revealLabel}>
-              {t(
-                revealed
-                  ? "auth.fields.hidePassword"
-                  : "auth.fields.showPassword",
-              )}
-            </Text>
-          </Pressable>
+            onPressIn={() => {
+              preserveFocusOnReveal.current = focused;
+            }}
+            onPress={() => {
+              const shouldRestoreFocus =
+                preserveFocusOnReveal.current || focused;
+              preserveFocusOnReveal.current = false;
+              setRevealed((current) => !current);
+
+              if (shouldRestoreFocus) {
+                activeInputRef.current?.focus();
+              }
+            }}
+          />
         ) : null}
       </View>
 
@@ -163,62 +171,48 @@ export function FormField({
   );
 }
 
-const styles = StyleSheet.create({
-  field: {
-    gap: spacing.sm,
-  },
-  label: {
-    ...typography.label,
-    color: colors.foreground,
-  },
-  inputShell: {
-    minHeight: 52,
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceMuted,
-    borderCurve: "continuous",
-  },
-  inputShellFocused: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-    boxShadow: shadows.focus,
-  },
-  inputShellError: {
-    borderColor: colors.error,
-  },
-  input: {
-    ...typography.input,
-    flex: 1,
-    minHeight: layout.minTouchTarget,
-    paddingVertical: spacing.md,
-    color: colors.foreground,
-    outlineWidth: 0,
-  },
-  revealButton: {
-    minWidth: layout.minTouchTarget,
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xs,
-    borderRadius: radii.sm,
-  },
-  revealButtonPressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  revealLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  helper: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  errorText: {
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    field: {
+      gap: spacing.sm,
+    },
+    label: {
+      ...typography.label,
+      color: colors.foreground,
+    },
+    inputShell: {
+      minHeight: 52,
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.surfaceMuted,
+      borderCurve: "continuous",
+    },
+    inputShellFocused: {
+      borderColor: colors.primary,
+      backgroundColor: colors.surface,
+      boxShadow: shadows.focus,
+    },
+    inputShellError: {
+      borderColor: colors.error,
+    },
+    input: {
+      ...typography.input,
+      flex: 1,
+      minHeight: layout.minTouchTarget,
+      paddingVertical: spacing.md,
+      color: colors.foreground,
+      outlineWidth: 0,
+    },
+    helper: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    errorText: {
+      color: colors.error,
+    },
+  });
+}

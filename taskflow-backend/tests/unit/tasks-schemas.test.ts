@@ -46,10 +46,13 @@ describe("createTaskSchema", () => {
     },
   );
 
-  it("rejects a title longer than 200 code points", () => {
-    expect(
-      createTaskSchema.safeParse({ title: "a".repeat(201) }).success,
-    ).toBe(false);
+  it("accepts exactly 120 code points and rejects a longer title", () => {
+    expect(createTaskSchema.safeParse({ title: "a".repeat(120) }).success).toBe(
+      true,
+    );
+    expect(createTaskSchema.safeParse({ title: "a".repeat(121) }).success).toBe(
+      false,
+    );
   });
 
   it("rejects control and bidi override characters in the title", () => {
@@ -65,11 +68,17 @@ describe("createTaskSchema", () => {
     ).toBe("line 1\nline 2");
   });
 
-  it("rejects a description longer than 5000 code points", () => {
+  it("accepts exactly 2000 description code points and rejects a longer value", () => {
     expect(
       createTaskSchema.safeParse({
         title: "Task",
-        description: "a".repeat(5001),
+        description: "a".repeat(2000),
+      }).success,
+    ).toBe(true);
+    expect(
+      createTaskSchema.safeParse({
+        title: "Task",
+        description: "a".repeat(2001),
       }).success,
     ).toBe(false);
   });
@@ -92,7 +101,7 @@ describe("createTaskSchema", () => {
     },
   );
 
-  it("deduplicates category ids", () => {
+  it("deduplicates repeated ids while allowing multiple categories", () => {
     const result = createTaskSchema.parse({
       title: "Task",
       categoryIds: [UUID_A, UUID_A, UUID_B],
@@ -108,7 +117,7 @@ describe("createTaskSchema", () => {
     ).toBe(false);
   });
 
-  it("rejects more than 100 category ids", () => {
+  it("rejects more than 100 submitted category ids", () => {
     const ids = Array.from(
       { length: 101 },
       (_, index) =>
@@ -120,19 +129,13 @@ describe("createTaskSchema", () => {
     ).toBe(false);
   });
 
-  it("strips server-managed fields", () => {
-    const result = createTaskSchema.parse({
-      title: "Task",
-      userId: "someone-else",
-      completedAt: "2026-12-10T00:00:00.000Z",
-      deletedAt: "2026-12-10T00:00:00.000Z",
-      searchKey: "hack",
-    }) as Record<string, unknown>;
-
-    expect(result).not.toHaveProperty("userId");
-    expect(result).not.toHaveProperty("completedAt");
-    expect(result).not.toHaveProperty("deletedAt");
-    expect(result).not.toHaveProperty("searchKey");
+  it("rejects server-managed and unknown fields", () => {
+    for (const field of ["userId", "completedAt", "deletedAt", "searchKey"]) {
+      expect(
+        createTaskSchema.safeParse({ title: "Task", [field]: "unexpected" })
+          .success,
+      ).toBe(false);
+    }
   });
 });
 
@@ -167,7 +170,7 @@ describe("updateTaskSchema", () => {
 });
 
 describe("listTasksQuerySchema", () => {
-  it("applies pagination and sort defaults", () => {
+  it("applies pagination and selects the default ordering when sort is omitted", () => {
     expect(listTasksQuerySchema.parse({})).toEqual({
       page: 1,
       pageSize: 20,
@@ -192,20 +195,21 @@ describe("listTasksQuerySchema", () => {
     );
   });
 
-  it("rejects today and overdue together", () => {
+  it("allows today and overdue together for AND-intersection semantics", () => {
     expect(
       listTasksQuerySchema.safeParse({ today: "true", overdue: "true" })
         .success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
-  it("rejects an exact due date combined with a range", () => {
+  it("allows exact dates and ranges to combine with AND", () => {
     expect(
       listTasksQuerySchema.safeParse({
         dueDate: "2026-12-10",
         dueFrom: "2026-12-01",
+        dueTo: "2026-12-20",
       }).success,
-    ).toBe(false);
+    ).toBe(true);
   });
 
   it("rejects a reversed date range", () => {
@@ -226,28 +230,22 @@ describe("listTasksQuerySchema", () => {
     ).toBe(true);
   });
 
-  it("rejects an unsupported sort token", () => {
-    expect(listTasksQuerySchema.safeParse({ sort: "nope" }).success).toBe(
-      false,
-    );
-    expect(listTasksQuerySchema.safeParse({ sort: "-default" }).success).toBe(
-      false,
-    );
+  it("rejects unsupported sort tokens", () => {
+    for (const sort of ["nope", "default", "-default", "priority", "-priority"]) {
+      expect(listTasksQuerySchema.safeParse({ sort }).success).toBe(false);
+    }
   });
 
-  it("accepts supported sort tokens", () => {
+  it("accepts the existing field sort tokens", () => {
     for (const sort of [
-      "default",
-      "priority",
-      "-priority",
-      "dueDate",
-      "-dueDate",
       "createdAt",
       "-createdAt",
-      "updatedAt",
-      "-updatedAt",
+      "dueDate",
+      "-dueDate",
       "title",
       "-title",
+      "updatedAt",
+      "-updatedAt",
     ]) {
       expect(listTasksQuerySchema.safeParse({ sort }).success).toBe(true);
     }
@@ -269,9 +267,13 @@ describe("listTasksQuerySchema", () => {
 });
 
 describe("trashTasksQuerySchema", () => {
-  it("applies pagination defaults and strips filters", () => {
+  it("applies pagination defaults", () => {
+    expect(trashTasksQuerySchema.parse({})).toEqual({ page: 1, pageSize: 20 });
+  });
+
+  it("rejects unknown filters", () => {
     expect(
-      trashTasksQuerySchema.parse({ q: "ignored", status: "DONE" }),
-    ).toEqual({ page: 1, pageSize: 20 });
+      trashTasksQuerySchema.safeParse({ q: "ignored", status: "DONE" }).success,
+    ).toBe(false);
   });
 });

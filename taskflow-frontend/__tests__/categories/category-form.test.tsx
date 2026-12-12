@@ -29,6 +29,7 @@ const work: Category = {
   id: "cat-1",
   name: "Work",
   color: "#0F766E",
+  taskCount: 0,
   createdAt: "2026-12-07T10:00:00.000Z",
   updatedAt: "2026-12-07T10:00:00.000Z",
 };

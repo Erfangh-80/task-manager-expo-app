@@ -64,6 +64,7 @@ describe("POST /api/v1/categories", () => {
       id: expect.any(String),
       name: "Deep Work",
       color: "#0F766E",
+      taskCount: 0,
       createdAt: expect.any(String),
       updatedAt: expect.any(String),
     });
@@ -72,6 +73,7 @@ describe("POST /api/v1/categories", () => {
       "createdAt",
       "id",
       "name",
+      "taskCount",
       "updatedAt",
     ]);
     expect(JSON.stringify(response.body)).not.toMatch(/nameKey|name_key|userId|user_id/);
@@ -97,29 +99,22 @@ describe("POST /api/v1/categories", () => {
     expect(response.body.color).toBeNull();
   });
 
-  it("ignores client-supplied identity and generated fields", async () => {
+  it("rejects client-supplied identity and generated fields", async () => {
     const owner = await createTestUser({ email: "owner@example.com" });
-    const attacker = await createTestUser({ email: "attacker@example.com" });
 
     const response = await postCategory(
       {
         id: "11111111-1111-4111-8111-111111111111",
-        userId: attacker.id,
+        userId: "22222222-2222-4222-8222-222222222222",
         nameKey: "spoofed",
         name: "Work",
       },
       owner.id,
     );
 
-    expect(response.status).toBe(201);
-    expect(response.body.id).not.toBe("11111111-1111-4111-8111-111111111111");
-
-    const stored = await prisma.category.findUnique({
-      where: { id: response.body.id },
-    });
-
-    expect(stored?.userId).toBe(owner.id);
-    expect(stored?.nameKey).toBe("work");
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    await expect(prisma.category.count({ where: { userId: owner.id } })).resolves.toBe(0);
   });
 
   it("rejects a duplicate canonical name for the same user", async () => {
@@ -164,7 +159,7 @@ describe("POST /api/v1/categories", () => {
     ["empty name", { name: "" }],
     ["whitespace name", { name: "   " }],
     ["non-string name", { name: 42 }],
-    ["too long name", { name: "a".repeat(51) }],
+    ["too long name", { name: "a".repeat(41) }],
     ["invalid color", { name: "Work", color: "#12345" }],
     ["alpha color", { name: "Work", color: "#11223344" }],
     ["null color on create", { name: "Work", color: null }],
@@ -186,6 +181,23 @@ describe("POST /api/v1/categories", () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("VALIDATION_ERROR");
+  });
+
+  it("allows 50 categories per user and rejects the 51st", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    for (let index = 0; index < 49; index += 1) {
+      await createTestCategory({ userId: user.id, name: `Quota ${index}` });
+    }
+
+    const concurrent = await Promise.all([
+      postCategory({ name: "Quota 49" }, user.id),
+      postCategory({ name: "Quota 50" }, user.id),
+    ]);
+
+    expect(concurrent.map((response) => response.status).sort()).toEqual([201, 409]);
+    const limited = concurrent.find((response) => response.status === 409);
+    expect(limited?.body.error.code).toBe("CATEGORY_LIMIT_REACHED");
+    await expect(prisma.category.count({ where: { userId: user.id } })).resolves.toBe(50);
   });
 
   it("does not leak internals on an unexpected failure", async () => {

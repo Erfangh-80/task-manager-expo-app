@@ -28,6 +28,29 @@ describe("tasks API", () => {
     );
   });
 
+  it("serializes exact-date and date-range filters with the selected category", async () => {
+    request.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
+    const api = createTasksApi(request);
+
+    await api.list({
+      categoryId: "cat-1",
+      dueFrom: "2026-12-01",
+      dueTo: "2026-12-31",
+    });
+
+    expect(request).toHaveBeenCalledWith(
+      "/api/v1/tasks?categoryId=cat-1&dueFrom=2026-12-01&dueTo=2026-12-31",
+      {},
+    );
+
+    request.mockClear();
+    await api.list({ dueDate: "2026-12-12" });
+    expect(request).toHaveBeenCalledWith(
+      "/api/v1/tasks?dueDate=2026-12-12",
+      {},
+    );
+  });
+
   it("omits the default sort and empty values and forwards the signal", async () => {
     request.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
     const api = createTasksApi(request);

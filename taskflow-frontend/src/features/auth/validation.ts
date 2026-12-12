@@ -42,6 +42,16 @@ export function validatePassword(value: string): MessageKey | null {
   return null;
 }
 
+export const DISPLAY_NAME_MAX_LENGTH = 50;
+
 export function validateDisplayName(value: string): MessageKey | null {
-  return value.trim() ? null : "auth.errors.displayNameRequired";
+  const trimmed = value.trim();
+
+  if (trimmed.length === 0) {
+    return "auth.errors.displayNameRequired";
+  }
+
+  return Array.from(trimmed).length > DISPLAY_NAME_MAX_LENGTH
+    ? "auth.errors.displayNameTooLong"
+    : null;
 }

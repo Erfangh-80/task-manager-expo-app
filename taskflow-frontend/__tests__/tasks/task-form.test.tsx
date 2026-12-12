@@ -76,6 +76,7 @@ beforeEach(() => {
         id: "cat-1",
         name: "Work",
         color: null,
+        taskCount: 0,
         createdAt: "2026-12-07T10:00:00.000Z",
         updatedAt: "2026-12-07T10:00:00.000Z",
       },
@@ -121,20 +122,126 @@ describe("TaskFormScreen create", () => {
     expect(router?.back).toHaveBeenCalled();
   });
 
+  it("allows assigning a category from a later cursor page", async () => {
+    const laterCategory = {
+      id: "cat-101",
+      name: "Later category",
+      color: null,
+      taskCount: 0,
+      createdAt: "2026-12-07T10:00:00.000Z",
+      updatedAt: "2026-12-07T10:00:00.000Z",
+    };
+    mockCategoriesApi.list
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: "cat-1",
+            name: "Work",
+            color: null,
+            taskCount: 0,
+            createdAt: "2026-12-07T10:00:00.000Z",
+            updatedAt: "2026-12-07T10:00:00.000Z",
+          },
+        ],
+        nextCursor: "cursor-100",
+      })
+      .mockResolvedValueOnce({ items: [laterCategory], nextCursor: null });
+    mockApi.create.mockResolvedValue(task({ id: "new-task" }));
+
+    await renderCreate();
+    await fireEvent.changeText(screen.getByTestId("task-form-title"), "New task");
+
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("task-form-categories-option-cat-101"),
+      ).toBeTruthy(),
+    );
+    await fireEvent.press(
+      screen.getByTestId("task-form-categories-option-cat-101"),
+    );
+    await fireEvent.press(screen.getByTestId("task-form-submit"));
+
+    await waitFor(() =>
+      expect(mockApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryIds: ["cat-101"] }),
+      ),
+    );
+    expect(mockCategoriesApi.list).toHaveBeenNthCalledWith(
+      2,
+      { limit: 100, cursor: "cursor-100" },
+      expect.anything(),
+    );
+  });
+
   it("rejects an invalid due date", async () => {
     await renderCreate();
 
     await fireEvent.changeText(screen.getByTestId("task-form-title"), "Task");
     await fireEvent.changeText(
       screen.getByTestId("task-form-dueDate"),
-      "2026-02-30",
+      "1405/13/01",
     );
     await fireEvent.press(screen.getByTestId("task-form-submit"));
 
     expect(
-      screen.getByText("تاریخ معتبری به قالب YYYY-MM-DD وارد کنید."),
+      screen.getByText("تاریخ جلالی معتبری به قالب YYYY/MM/DD وارد کنید."),
     ).toBeTruthy();
     expect(mockApi.create).not.toHaveBeenCalled();
+  });
+
+  it("converts Jalali input to the Gregorian API date", async () => {
+    mockApi.create.mockResolvedValue(task({ id: "new-task" }));
+
+    await renderCreate();
+    await fireEvent.changeText(screen.getByTestId("task-form-title"), "Task");
+    await fireEvent.changeText(
+      screen.getByTestId("task-form-dueDate"),
+      "۱۴۰۵/۰۹/۱۹",
+    );
+    await fireEvent.press(screen.getByTestId("task-form-submit"));
+
+    await waitFor(() =>
+      expect(mockApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ dueDate: "2026-12-10" }),
+      ),
+    );
+  });
+
+  it("allows selecting multiple categories", async () => {
+    mockCategoriesApi.list.mockResolvedValueOnce({
+      items: [
+        {
+          id: "cat-1",
+          name: "Work",
+          color: null,
+          taskCount: 0,
+          createdAt: "2026-12-07T10:00:00.000Z",
+          updatedAt: "2026-12-07T10:00:00.000Z",
+        },
+        {
+          id: "cat-2",
+          name: "Personal",
+          color: null,
+          taskCount: 0,
+          createdAt: "2026-12-07T10:00:00.000Z",
+          updatedAt: "2026-12-07T10:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+    mockApi.create.mockResolvedValue(task({ id: "new-task" }));
+
+    await renderCreate();
+    await fireEvent.changeText(screen.getByTestId("task-form-title"), "Task");
+    await fireEvent.press(screen.getByTestId("task-form-categories-option-cat-1"));
+    await fireEvent.press(screen.getByTestId("task-form-categories-option-cat-2"));
+    await fireEvent.press(screen.getByTestId("task-form-submit"));
+
+    await waitFor(() =>
+      expect(mockApi.create).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryIds: ["cat-1", "cat-2"] }),
+      ),
+    );
   });
 
   it("prevents duplicate submissions while pending", async () => {
@@ -165,11 +272,14 @@ describe("TaskFormScreen edit", () => {
 
     await renderEdit();
 
-    await waitFor(() =>
+    await waitFor(() => {
       expect(screen.getByTestId("task-form-title").props.value).toBe(
         "Original title",
-      ),
-    );
+      );
+      expect(screen.getByTestId("task-form-dueDate").props.value).toBe(
+        "۱۴۰۵/۰۹/۱۹",
+      );
+    });
 
     await fireEvent.changeText(screen.getByTestId("task-form-title"), "Renamed");
     await fireEvent.press(screen.getByTestId("task-form-submit"));

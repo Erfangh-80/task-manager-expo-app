@@ -2,11 +2,12 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { textDirectionStyle, useI18n } from "../../../i18n";
 import {
-  colors,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import { SubmitButton } from "../../auth/components/SubmitButton";
 
 interface CategoriesErrorStateProps {
@@ -24,6 +25,8 @@ export function CategoriesErrorState({
   onRetry,
   testID = "categories-error",
 }: CategoriesErrorStateProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { isRtl } = useI18n();
 
   return (
@@ -48,41 +51,43 @@ export function CategoriesErrorState({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    alignItems: "center",
-    gap: spacing.md,
-    paddingVertical: spacing.xxxl,
-    paddingHorizontal: spacing.xl,
-  },
-  icon: {
-    width: 56,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.pill,
-    backgroundColor: colors.errorBackground,
-  },
-  iconDot: {
-    width: 20,
-    height: 20,
-    borderRadius: radii.pill,
-    backgroundColor: colors.error,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 22,
-    lineHeight: 30,
-    textAlign: "center",
-    color: colors.foreground,
-  },
-  body: {
-    ...typography.body,
-    textAlign: "center",
-    color: colors.foregroundMuted,
-  },
-  action: {
-    marginTop: spacing.sm,
-    alignSelf: "stretch",
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    container: {
+      alignItems: "center",
+      gap: spacing.md,
+      paddingVertical: spacing.xxxl,
+      paddingHorizontal: spacing.xl,
+    },
+    icon: {
+      width: 56,
+      height: 56,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: radii.pill,
+      backgroundColor: colors.errorBackground,
+    },
+    iconDot: {
+      width: 20,
+      height: 20,
+      borderRadius: radii.pill,
+      backgroundColor: colors.error,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 22,
+      lineHeight: 30,
+      textAlign: "center",
+      color: colors.foreground,
+    },
+    body: {
+      ...typography.body,
+      textAlign: "center",
+      color: colors.foregroundMuted,
+    },
+    action: {
+      marginTop: spacing.sm,
+      alignSelf: "stretch",
+    },
+  });
+}

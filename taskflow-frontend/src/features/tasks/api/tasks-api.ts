@@ -26,6 +26,15 @@ function buildSearch(params: ListTasksParams): string {
   if (params.categoryId) {
     search.set("categoryId", params.categoryId);
   }
+  if (params.dueDate) {
+    search.set("dueDate", params.dueDate);
+  }
+  if (params.dueFrom) {
+    search.set("dueFrom", params.dueFrom);
+  }
+  if (params.dueTo) {
+    search.set("dueTo", params.dueTo);
+  }
   if (params.today) {
     search.set("today", "true");
   }

@@ -29,12 +29,13 @@ const work: Category = {
   id: "cat-1",
   name: "Work",
   color: "#0F766E",
+  taskCount: 0,
   createdAt: "2026-12-07T10:00:00.000Z",
   updatedAt: "2026-12-07T10:00:00.000Z",
 };
 
-async function openEditAndDeleteDialog() {
-  mockApi.get.mockResolvedValueOnce(work);
+async function openEditAndDeleteDialog(category: Category = work) {
+  mockApi.get.mockResolvedValueOnce(category);
   await render(<CategoryFormScreen mode="edit" categoryId="cat-1" />, {
     wrapper: I18nProvider,
   });
@@ -62,6 +63,14 @@ describe("delete category confirmation", () => {
       screen.getByText(
         "کارهای این دسته‌بندی حذف نمی‌شوند؛ فقط دیگر این دسته‌بندی را نخواهند داشت.",
       ),
+    ).toBeTruthy();
+  });
+
+  it("warns when the category is linked to tasks", async () => {
+    await openEditAndDeleteDialog({ ...work, taskCount: 3 });
+
+    expect(
+      screen.getByText(/این دسته‌بندی به 3 کار پیوند دارد/),
     ).toBeTruthy();
   });
 

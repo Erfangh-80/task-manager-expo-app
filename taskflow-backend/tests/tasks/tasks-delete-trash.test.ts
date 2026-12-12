@@ -73,12 +73,12 @@ describe("DELETE /api/v1/tasks/:taskId", () => {
     expect((await listTrash(user.id)).body.items[0].id).toBe(task.id);
   });
 
-  it("returns 404 for a second delete", async () => {
+  it("returns 204 for a second delete", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const task = await createTestTask({ userId: user.id });
 
     expect((await deleteTask(user.id, task.id)).status).toBe(204);
-    expect((await deleteTask(user.id, task.id)).status).toBe(404);
+    expect((await deleteTask(user.id, task.id)).status).toBe(204);
   });
 
   it("returns 404 for a foreign or missing task", async () => {
@@ -128,22 +128,16 @@ describe("GET /api/v1/trash/tasks", () => {
     expect(page.body.items[0].id).toBe(older.id);
   });
 
-  it("ignores active-only filters", async () => {
+  it("rejects unknown filters on the Trash endpoint", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
-    const task = await createTestTask({
-      userId: user.id,
-      deletedAt: new Date(),
-    });
 
     const response = await listTrash(user.id, {
       q: "ignored",
       status: "DONE",
     });
 
-    expect(response.status).toBe(200);
-    expect(response.body.items.map((item: { id: string }) => item.id)).toEqual([
-      task.id,
-    ]);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("requires authentication", async () => {
@@ -178,9 +172,14 @@ describe("POST /api/v1/trash/tasks/:taskId/restore", () => {
       await prisma.taskCategory.count({ where: { taskId: task.id } }),
     ).toBe(1);
     expect((await listTrash(user.id)).body.total).toBe(0);
+
+    const repeated = await restore(user.id, task.id);
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.updatedAt).toBe(response.body.updatedAt);
+    expect(repeated.body.categoryIds).toEqual([category.id]);
   });
 
-  it("returns 404 for an active, foreign, or missing task", async () => {
+  it("returns the current task for an active restore and 404 for foreign or missing tasks", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const other = await createTestUser({ email: "other@example.com" });
     const active = await createTestTask({ userId: user.id });
@@ -189,7 +188,9 @@ describe("POST /api/v1/trash/tasks/:taskId/restore", () => {
       deletedAt: new Date(),
     });
 
-    expect((await restore(user.id, active.id)).status).toBe(404);
+    const repeated = await restore(user.id, active.id);
+    expect(repeated.status).toBe(200);
+    expect(repeated.body.id).toBe(active.id);
     expect((await restore(user.id, foreign.id)).status).toBe(404);
     expect(
       (await restore(user.id, "11111111-1111-4111-8111-111111111111")).status,
