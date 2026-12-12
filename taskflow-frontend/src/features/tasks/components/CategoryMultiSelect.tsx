@@ -35,10 +35,12 @@ export function CategoryMultiSelect({
     <View
       testID={testID}
       style={styles.container}
-      accessibilityRole="group"
-      accessibilityLabel={t("tasks.fields.categories")}
     >
-      <Text style={[styles.label, textDirectionStyle(isRtl)]}>
+      {/* Android's accessibilityRole rejects "group"; expose the field label as a heading. */}
+      <Text
+        accessibilityRole="header"
+        style={[styles.label, textDirectionStyle(isRtl)]}
+      >
         {t("tasks.fields.categories")}
       </Text>
 
