@@ -7,6 +7,8 @@ import { AuthProvider } from "../src/features/auth/state/AuthProvider";
 import { tokenStorage } from "../src/features/auth/storage/token-storage";
 import { I18nProvider } from "../src/i18n/I18nProvider";
 
+const mockGetDashboardSummary = jest.fn();
+
 jest.mock("../src/features/auth/api/auth-api", () => ({
   authApi: {
     login: jest.fn(),
@@ -14,6 +16,10 @@ jest.mock("../src/features/auth/api/auth-api", () => ({
     refresh: jest.fn(),
     logout: jest.fn(),
   },
+}));
+
+jest.mock("../src/features/dashboard/api/dashboard-api", () => ({
+  createDashboardApi: () => ({ getSummary: mockGetDashboardSummary }),
 }));
 
 const refreshMock = authApi.refresh as jest.Mock;
@@ -33,6 +39,14 @@ function Providers({ children }: PropsWithChildren) {
 beforeEach(async () => {
   refreshMock.mockReset();
   logoutMock.mockReset();
+  mockGetDashboardSummary.mockReset().mockResolvedValue({
+    total: 0,
+    completed: 0,
+    pending: 0,
+    today: 0,
+    overdue: 0,
+    todayTasks: [],
+  });
   refreshMock.mockResolvedValue({ accessToken: "access-1", refreshToken: "refresh-1" });
   logoutMock.mockResolvedValue(undefined);
   await tokenStorage.clear();
@@ -45,7 +59,9 @@ describe("HomeScreen", () => {
     await render(<HomeScreen />, { wrapper: Providers });
 
     await waitFor(() => expect(screen.getByText("تسک‌فلو")).toBeTruthy());
+    expect(screen.getByText("خوش آمدید")).toBeTruthy();
     expect(screen.getByText("شما وارد شده‌اید.")).toBeTruthy();
+    expect(screen.queryByTestId("home-signed-in-as")).toBeNull();
   });
 
   it("opens the tasks screen from the home entry", async () => {

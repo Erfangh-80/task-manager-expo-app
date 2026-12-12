@@ -5,6 +5,7 @@ import {
   categoryParamsSchema,
   createCategorySchema,
   listCategoriesQuerySchema,
+  listCategoryTasksQuerySchema,
   updateCategorySchema,
 } from "./categories.schemas";
 import {
@@ -12,6 +13,7 @@ import {
   deleteCategory,
   getCategory,
   listCategories,
+  listCategoryTasks,
   updateCategory,
 } from "./categories.service";
 
@@ -30,6 +32,19 @@ export const listCategoriesHandler: RequestHandler = async (request, response) =
   const query = listCategoriesQuerySchema.parse(request.query);
 
   response.status(200).json(await listCategories(userId, query));
+};
+
+export const listCategoryTasksHandler: RequestHandler = async (
+  request,
+  response,
+) => {
+  const userId = authenticatedUserId(request);
+  const { categoryId } = categoryParamsSchema.parse(request.params);
+  const query = listCategoryTasksQuerySchema.parse(request.query);
+
+  response
+    .status(200)
+    .json(await listCategoryTasks(userId, categoryId, query));
 };
 
 export const createCategoryHandler: RequestHandler = async (request, response) => {

@@ -90,7 +90,7 @@ describe("category concurrency", () => {
     expect(shared).toHaveLength(1);
   });
 
-  it("returns one 204 and one 404 when two deletes race", async () => {
+  it("returns 204 for both requests when two deletes race", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({ userId: user.id, name: "Work" });
 
@@ -104,7 +104,7 @@ describe("category concurrency", () => {
     ]);
 
     const statuses = responses.map((response) => response.status).sort();
-    expect(statuses).toEqual([204, 404]);
+    expect(statuses).toEqual([204, 204]);
     await expect(prisma.category.count()).resolves.toBe(0);
   });
 });

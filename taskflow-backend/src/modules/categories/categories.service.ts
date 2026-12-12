@@ -1,6 +1,8 @@
 import { HttpError } from "../../shared/http-error";
 import { canonicalizeText } from "./canonicalize";
 import { decodeCursor, encodeCursor } from "./cursor";
+import { toTaskDto } from "../tasks/tasks.mappers";
+import type { TaskListDto } from "../tasks/tasks.types";
 import { toCategoryDto } from "./categories.mappers";
 import {
   createCategory as createCategoryRecord,
@@ -8,12 +10,14 @@ import {
   findCategoryByCanonicalName,
   findCategoryById,
   listCategories as listCategoryRecords,
+  listCategoryTasks as listCategoryTaskRecords,
   updateCategory as updateCategoryRecord,
 } from "./categories.repository";
 import type {
   CategoryListDto,
   CreateCategoryInput,
   ListCategoriesQuery,
+  ListCategoryTasksQuery,
   UpdateCategoryInput,
 } from "./categories.types";
 
@@ -210,6 +214,32 @@ export async function updateCategory(
 
     throw error;
   }
+}
+
+export async function listCategoryTasks(
+  userId: string,
+  categoryId: string,
+  query: ListCategoryTasksQuery,
+): Promise<TaskListDto> {
+  const category = await findCategoryById(userId, categoryId);
+
+  if (!category) {
+    throw categoryNotFound();
+  }
+
+  const result = await listCategoryTaskRecords({
+    userId,
+    categoryId,
+    page: query.page,
+    pageSize: query.pageSize,
+  });
+
+  return {
+    items: result.items.map(toTaskDto),
+    page: query.page,
+    pageSize: query.pageSize,
+    total: result.total,
+  };
 }
 
 export async function deleteCategory(

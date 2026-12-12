@@ -72,7 +72,7 @@ The provisional answers are deliberately conservative. They reuse the existing e
 - Trash default sort `deletedAt DESC`; restore preserves assignments.
 - DATE-only `dueDate`; today/overdue use the user’s stored IANA timezone.
 - Ownership failures map to `404 NOT_FOUND`; error envelope is `{ error: { code, message, details? } }`.
-- Category deletion removes assignments only and never deletes tasks.
+- Normal task DELETE soft-deletes active tasks to Trash; a repeated DELETE for the same owned trashed task is idempotent `204`. Category DELETE is separately approved to permanently delete all assigned active/trashed tasks and their associations transactionally.
 - Persian default RTL, English LTR, Jalali display, Gregorian API/storage.
 - No `users.locale`, no shared package, HTTP JSON only.
 
@@ -89,7 +89,7 @@ The provisional answers are deliberately conservative. They reuse the existing e
 | `OQ-TASK-05` | Search scope, index, empty canonical query | **Blocking** | Canonical substring over title+description; trigram GIN; empty input = no filter | — |
 | `OQ-TASK-06` | Title/description limits and normalization | **Blocking** | Title 1–200 code points; description ≤5,000; trim; empty description → null | — |
 | `OQ-TASK-07` | `categoryIds` validation, duplicates, max, errors | **Blocking** | Max 100; dedupe; same-user required; missing/foreign → `404` | — |
-| `OQ-TASK-08` | Trash UX and delete/restore idempotency | Important | Confirm delete; Trash+restore; second delete/restore → `404` | — |
+| `OQ-TASK-08` | Trash UX and delete/restore idempotency | Important | Confirm delete; Trash+restore; repeated DELETE of an owned trashed task → `204`; repeated restore → `404` | Existing tests/contracts fix repeat-delete behavior; restore behavior remains as recorded below. |
 | `OQ-TASK-09` | Navigation and screen placement | Important | Home card → Tasks stack + Trash screen | — |
 | `OQ-TASK-10` | Quick status toggle vs form-only | Important | Status edited in form; no optimistic quick toggle in MVP | — |
 | `OQ-TASK-11` | Due-date input/display and Jalali | **Blocking** | Jalali display; ISO Gregorian text input with Jalali preview; no picker | — |
@@ -136,7 +136,7 @@ The provisional answers are deliberately conservative. They reuse the existing e
   - List/Trash `{ items, page, pageSize, total }`.
   - `POST`/restore `201`/`200`, `GET`/`PATCH` `200`, `DELETE` `204`.
   - `page` default 1, `pageSize` default 20, max 100.
-  - Empty PATCH → `400`; no-op PATCH → `200` current resource; second delete/restore → `404`.
+  - Empty PATCH → `400`; no-op PATCH → `200` current resource; repeated DELETE of an owned trashed task → `204`; repeated restore → `404`.
 - **Rationale:** The main specification names `page` and `pageSize`, so page-based pagination is the literal reading. `total` is required for usable page navigation. The status choices mirror Categories and established HTTP semantics.
 - **Risk:** Large offsets degrade with scale; cursor pagination may be required later.
 
@@ -187,9 +187,10 @@ The provisional answers are deliberately conservative. They reuse the existing e
 ### OQ-TASK-08 — Trash UX and delete/restore idempotency
 
 - **Question:** How do delete and restore behave, and what does the UI explain?
-- **Recommendation (provisional):** Delete requires a confirmation explaining “moves to Trash, can be restored.” Delete sets `deletedAt` and returns `204`. Second delete → `404`. Restore returns `200` and preserves assignments; restoring an active task → `404`. No permanent delete/auto-expiry in MVP.
-- **Rationale:** Matches the locked Trash decision and keeps state transitions explicit.
-- **Risk:** Users may expect idempotent delete; the UI prevents the second call by refreshing after success.
+- **Current behavior:** Normal task DELETE requires confirmation in the UI, sets `deletedAt` and returns `204`; repeated DELETE for the same owned task already in Trash also returns idempotent `204` and preserves assignments. Missing/foreign tasks return `404`. Restore returns `200` and preserves the task's remaining assignments; restoring an active/missing/foreign task returns `404`.
+- **Permanent deletion distinction:** There is no standalone task-permanent-delete endpoint. Category DELETE is an explicit exception that transactionally hard-deletes all tasks assigned to the category, active or trashed, and all their associations.
+- **Rationale:** Normal Trash remains reversible; category deletion's consequences are disclosed through an exact count, read-only preview, and explicit permanent-delete warning.
+- **Status:** Supersedes the earlier proposal that a repeated task DELETE returns `404`; implementation and regression tests assert `204`.
 
 ### OQ-TASK-09 — Navigation and screen placement
 
@@ -305,7 +306,7 @@ Record only explicit Product Owner decisions here. Empty rows mean the question 
 | `OQ-TASK-05` | Canonical substring over title+description; `pg_trgm` GIN index; whitespace query = no filter; canonical-empty = empty page. | Main spec §3 canonicalization + allowed trigram detail. | Extension must exist in deployment image. | 2026-12-10 |
 | `OQ-TASK-06` | Title 1–200 code points; description ≤5,000; reject control/bidi overrides; description empty → null. | Bounds abuse; Category validation style. | Limits are not approved; change schema/tests if revised. | 2026-12-10 |
 | `OQ-TASK-07` | `categoryIds` max 100, dedupe, same-user required, missing/foreign → `404`, atomic replace, name-asc order. | Composite FK ownership + ownership→404 convention. | Cap/order not approved; may need `400` instead. | 2026-12-10 |
-| `OQ-TASK-08` | Confirmation before delete; Trash list/restore; second delete/restore `404`; no permanent delete. | Locked Trash decision + Categories delete UX. | Users may expect idempotency/undo. | 2026-12-10 |
+| `OQ-TASK-08` | Normal task DELETE soft-deletes to Trash; repeat DELETE for an owned trashed task is `204`; restore remains `404` when not restorable. Category DELETE permanently cascades assigned active/trashed tasks with explicit preview/warning. | Existing regression tests and latest approved task/category requirements. | Category cascade is destructive and must keep exact count, review, and warning copy aligned with the affected task set. | 2026-12-12 |
 | `OQ-TASK-09` | Home card → Tasks stack (`index`, `new`, `[taskId]`, `trash`). | Mirrors Categories navigation. | May move to tabs with Dashboard. | 2026-12-10 |
 | `OQ-TASK-10` | Status edited in form; no quick toggle/optimistic mutation. | Single validated completion path. | Extra taps; revisit with interaction design. | 2026-12-10 |
 | `OQ-TASK-11` | Jalali display; ISO Gregorian input with Jalali preview; no date picker/dependency. | Jalali display locked; no new dependency. | UX friction for Jalali-only users. | 2026-12-10 |
@@ -318,6 +319,6 @@ Record only explicit Product Owner decisions here. Empty rows mean the question 
 ### 7.3 Accepted implementation assumptions
 
 - The API error envelope, auth middleware, and refresh behavior from Feature 01 are reused unchanged.
-- Category deletion cascade semantics from Feature 02 remain unchanged; Tasks adds only the `task_categories` side.
+- Feature 02 category deletion now transactionally hard-deletes all assigned tasks (including Trash) and all their associations; Tasks provides the task schema, Trash state, and composite FKs used by that cascade.
 - The app remains Persian-first and online-only, and uses the existing design tokens and i18n providers.
 - No physical-device verification is claimed by this feature report; web export and automated tests are the validation evidence.

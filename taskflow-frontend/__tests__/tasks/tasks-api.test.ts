@@ -114,6 +114,19 @@ describe("tasks API", () => {
     });
   });
 
+  it("lists all category tasks, including trashed tasks, with pagination and cancellation", async () => {
+    request.mockResolvedValue({ items: [], page: 1, pageSize: 50, total: 0 });
+    const api = createTasksApi(request);
+    const controller = new AbortController();
+
+    await api.listCategoryTasks("cat-1", 2, 50, controller.signal);
+
+    expect(request).toHaveBeenCalledWith(
+      "/api/v1/categories/cat-1/tasks?page=2&pageSize=50",
+      { signal: controller.signal },
+    );
+  });
+
   it("lists trash with pagination", async () => {
     request.mockResolvedValue({ items: [], page: 1, pageSize: 20, total: 0 });
     const api = createTasksApi(request);

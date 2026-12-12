@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Feature | `02-categories` |
-| Status | **No decisions recorded — 14 open questions; recommendations only** |
+| Status | **12 open questions; `OQ-CAT-07` and `OQ-CAT-08` superseded by the latest approved destructive-delete/count/preview requirements** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
@@ -12,11 +12,11 @@
 | Technical Design | [`technical-design.md`](technical-design.md) |
 | Purpose | Give the Product Owner enough information to make explicit decisions on the unresolved questions in the Categories Feature Specification (`§14`) |
 
-> **Authority notice.** The main specification remains the source of truth. The Categories Feature Specification defines the proposed feature behavior. Decisions recorded in the Decision Log (`§7`) are authoritative for the scope they cover. Approved Authentication decisions and the approved main-specification category rules are preserved and are not reopened here.
+> **Authority notice.** The main specification remains the source of truth. The latest explicit requirement and its update to the main specification supersede the former non-destructive category-delete assumptions: deleting a category transactionally hard-deletes all assigned active/trashed tasks and their associations; counts, authenticated preview, review, and a permanent-delete warning are required. The old `OQ-CAT-07`/`OQ-CAT-08` analyses are retained only for traceability, not as open proposals. The remaining open questions are listed in the decision dashboard (§2) and analyzed in §§3–5; their decision-log entries are in §7.
 
-> **No silent resolution.** An OQ is decided only when the Product Owner records an explicit decision in the Decision Log (`§7`). No row in that log is filled in this document. Every recommendation below remains a **proposal only** and must not be treated as approved behavior or copied into the main specification until the Product Owner decides it.
+> **No silent resolution.** The latest explicit task requirement resolved/superseded `OQ-CAT-07` and `OQ-CAT-08` and is reflected in the main specification, category specification, and Technical Design. Those newer requirements take precedence over their historical recommendations. Other OQs remain open unless an explicit decision is recorded in the Decision Log (`§7`).
 >
-> **Current implementation disclosure (2026-12-12).** Category API, frontend, and database implementation now exists and follows some recommendations provisionally. This records code reality only: it does not fill any decision-log row, resolve an OQ, or approve the behavior. All 14 category OQs remain Open.
+> **Current implementation disclosure (2026-12-12).** Category CRUD, counts, preview, transactional task cascade, and frontend review/confirmation flows exist in source. Focused frontend/backend unit validation passes; PostgreSQL integration remains unrun because no disposable test database was verified. This code reality does not resolve remaining OQs. Twelve category OQs remain open; `OQ-CAT-07` and `OQ-CAT-08` are no longer open.
 
 ---
 
@@ -26,7 +26,7 @@
 
 | State | Meaning |
 |---|---|
-| **Open** | No explicit Product Owner decision exists. The question is unresolved. All 14 questions in this brief are Open. |
+| **Open** | No explicit decision or superseding approved requirement exists. Twelve questions remain open; `OQ-CAT-07` and `OQ-CAT-08` were superseded by the latest approved task-deletion requirements. |
 | **Decided** | The Product Owner has recorded an explicit decision, date, and rationale in the Decision Log (`§7`). Only then does the decision become authoritative input for Technical Design. |
 | **Deferred** | The Product Owner has explicitly accepted deferral until a stated milestone. The related behavior must remain unimplemented or contract-neutral until decided. |
 
@@ -53,13 +53,13 @@ The priority assigned here is the planning baseline. An item marked Important ma
 
 ## 1. Executive summary
 
-The Categories Feature Specification contains **14 open questions** (`OQ-CAT-01` … `OQ-CAT-14`). None is decided.
+The original decision brief defined **14 questions** (`OQ-CAT-01` … `OQ-CAT-14`). The latest explicit requirements superseded `OQ-CAT-07` (delete warning/review) and `OQ-CAT-08` (counts/preview), leaving **12 open questions**.
 
-**Blocking Technical Design (6):** `OQ-CAT-02`, `OQ-CAT-03`, `OQ-CAT-04`, `OQ-CAT-05`, `OQ-CAT-06`, `OQ-CAT-09`.
+**Blocking Technical Design (6):** `OQ-CAT-02`, `OQ-CAT-03`, `OQ-CAT-04`, `OQ-CAT-05`, `OQ-CAT-06`, `OQ-CAT-09` (only PATCH no-op behavior remains open under OQ-CAT-09; category DELETE is fixed at idempotent `204`).
 
-**Important, not blocking the initial design (5):** `OQ-CAT-01`, `OQ-CAT-07`, `OQ-CAT-10`, `OQ-CAT-11`, `OQ-CAT-12`.
+**Important, not blocking the initial design (4):** `OQ-CAT-01`, `OQ-CAT-10`, `OQ-CAT-11`, `OQ-CAT-12`.
 
-**Deferred (3):** `OQ-CAT-08`, `OQ-CAT-13`, `OQ-CAT-14`.
+**Deferred (2):** `OQ-CAT-13`, `OQ-CAT-14`.
 
 The blocking set is small but consequential. It freezes:
 
@@ -67,7 +67,7 @@ The blocking set is small but consequential. It freezes:
 - How lists are paginated and ordered.
 - How search matches.
 - What names and colors are valid.
-- Whether PATCH/DELETE are idempotent or strict.
+- PATCH no-op semantics remain open; category DELETE is fixed at idempotent `204`.
 
 The recommended options are internally consistent and deliberately conservative: they reuse the existing Authentication contracts, the approved category schema, and the only fully specified pagination pattern in the main specification (the session list’s `limit`/`cursor` shape). They do not add a new error code, a new dependency, or a new cross-user behavior.
 
@@ -81,11 +81,11 @@ The following are already fixed by `docs/specification.md` or approved Authentic
 - `UNIQUE (id, user_id)` is the composite FK target for the future `task_categories` (main spec §1.5, §1.7).
 - `user_id` references `users(id) ON DELETE CASCADE` (main spec §1.5).
 - The list index is `(user_id, created_at DESC)` (main spec §1.5).
-- Category endpoints are `GET /categories`, `POST /categories`, `GET /categories/:categoryId`, `PATCH /categories/:categoryId`, and `DELETE /categories/:categoryId` (main spec §2.5).
-- `POST` accepts `{ name, color? }`; `PATCH` accepts `{ name?, color? }`; delete returns `204` (main spec §2.5).
+- Category endpoints include `GET /categories`, `POST /categories`, `GET /categories/:categoryId`, `GET /categories/:categoryId/tasks`, `PATCH /categories/:categoryId`, and `DELETE /categories/:categoryId` (main spec §2.5).
+- `POST` accepts `{ name, color? }`; `PATCH` accepts `{ name?, color? }`; category DELETE returns `204` (main spec §2.5). Category resource responses include a distinct active+Trash `taskCount`.
 - Canonical name conflicts return `409 CATEGORY_NAME_TAKEN` (main spec §2.5, §2.7).
-- Deleting a category cascades only `task_categories`; tasks are never deleted (main spec §1.7, §4.2).
-- Ownership failures are mapped to `404 NOT_FOUND`; `FORBIDDEN` is not used for normal ownership scoping (main spec §2.7).
+- Category DELETE transactionally and permanently deletes every assigned active or trashed task and each task's other category associations, then deletes the category; the join-table FK alone only cascades association rows (main spec §1.7, §2.5, §4.2).
+- Reads, updates, and category task-preview ownership failures return `404 NOT_FOUND`; category DELETE of missing/foreign IDs is a no-op `204` and does not expose or alter foreign data. `FORBIDDEN` is not used for normal ownership scoping.
 - The error envelope is `{ error: { code, message, details? } }` (Authentication `OQ-13`, main spec §2.7).
 - All category endpoints require a valid access token; access-token validation is stateless and returns `401 UNAUTHORIZED` on failure (Authentication feature; main spec §2.1).
 - Canonicalization follows main spec §3.1: NFKC, Arabic-to-Persian Yeh/Kaf mapping, Persian/Arabic digit mapping to ASCII, removal of tashkeel/tatweel/ZWNJ/ZWJ, whitespace collapse, and `lower()`.
@@ -97,19 +97,19 @@ The following are already fixed by `docs/specification.md` or approved Authentic
 
 ## 2. Decision dashboard
 
-The “PO decision” column is intentionally empty. A recommendation is not a decision.
+The latest approved requirements for former `OQ-CAT-07` and `OQ-CAT-08` are recorded as superseding resolutions below; recommendations in remaining open rows are not decisions.
 
-| OQ | Topic | Priority | Recommended option (proposal only) | PO decision |
+| OQ | Topic | Status / priority | Current requirement or recommendation | Decision/status |
 |---|---|---|---|---|
 | `OQ-CAT-01` | Confirm Categories as Feature 02 and order before Tasks | Important | Categories 02 → Tasks 03 → Dashboard 04 | — |
 | `OQ-CAT-02` | Category name validation | **Blocking** | Trim; 1–50 code points; reject controls/bidi overrides; allow Unicode/emoji/ZWNJ; canonical non-empty | — |
 | `OQ-CAT-03` | Color format and clearing | **Blocking** | Optional `#RRGGBB`, uppercase normalize, `null` clears; no alpha/named/3-digit | — |
-| `OQ-CAT-04` | Response shape, statuses, list envelope, pagination | **Blocking** | Direct resource; `201`/`200`/`204`; `{ items, nextCursor }`; `limit`/`cursor` | — |
+| `OQ-CAT-04` | Create/list/update response shape and statuses, list envelope, pagination | **Blocking** | Direct resource with `taskCount`; `POST 201`, `GET/PATCH 200`; `{ items, nextCursor }`; `limit`/`cursor`. Category DELETE `204` is already fixed. | — |
 | `OQ-CAT-05` | Default list sort | **Blocking** | `createdAt DESC, id DESC` | — |
 | `OQ-CAT-06` | `q` search semantics | **Blocking** | Canonical substring; literal `%`/`_`; empty = no filter | — |
-| `OQ-CAT-07` | Delete confirmation UX | Important | Custom confirm modal; explicit “tasks are not deleted” copy; no undo | — |
-| `OQ-CAT-08` | Task counts in category responses | Deferred | No counts in MVP | — |
-| `OQ-CAT-09` | PATCH no-op and DELETE idempotency | **Blocking** | No-op PATCH `200`; empty PATCH `400`; second DELETE `404` | — |
+| `OQ-CAT-07` | Delete confirmation, warning, and review | Resolved by latest approved requirement | Exact count, read-only review, permanent-delete warning; cancel leaves data untouched | Latest explicit task requirement; see updated main spec and §7 |
+| `OQ-CAT-08` | Task counts and preview | Resolved by latest approved requirement | `taskCount` and preview total include distinct active+Trash tasks; authenticated category-scoped preview | Latest explicit task requirement; see updated main spec and §7 |
+| `OQ-CAT-09` | PATCH no-op behavior (category DELETE idempotency is settled) | **Blocking** | No-op PATCH `200`; empty PATCH `400`; category DELETE returns no-op/repeat `204` | PATCH semantics open; delete contract documented as `204` |
 | `OQ-CAT-10` | Default categories / empty state | Important | No auto-provisioning; empty state with CTA | — |
 | `OQ-CAT-11` | Color selection UX | Important | Curated preset palette + “No color”; no free hex in MVP | — |
 | `OQ-CAT-12` | Navigation entry point | Important | Home entry card/button → dedicated category stack screens | — |
@@ -124,14 +124,12 @@ Some decisions constrain others. Decide these first, or decide them as a set.
 
 | Dependency | Effect |
 |---|---|
-| `OQ-CAT-04` → `OQ-CAT-05`, `OQ-CAT-06`, `OQ-CAT-09` | The response envelope and pagination shape determine what the sort cursor and no-op/delete statuses must look like. |
+| `OQ-CAT-04` → `OQ-CAT-05`, `OQ-CAT-06`, `OQ-CAT-09` | The response envelope/pagination determine the sort cursor; category DELETE is fixed at `204`, while PATCH no-op behavior remains open. |
 | `OQ-CAT-05` → `OQ-CAT-04` | The chosen sort order determines the cursor payload and the index needed for pagination. |
 | `OQ-CAT-06` → `OQ-CAT-05` | Substring vs prefix search affects whether the `(user_id, name_key)` index can support the query and whether an additional index is needed. |
 | `OQ-CAT-02` → `OQ-CAT-03` | Both are request-validation decisions; they are implemented together but can be decided independently. |
 | `OQ-CAT-03` → `OQ-CAT-11` | The API color format constrains the UI color control, but the UI may offer a narrower palette than the API accepts. |
-| `OQ-CAT-07` → `OQ-CAT-09` | The delete UX must handle the chosen second-delete behavior (`404` vs `204`). |
 | `OQ-CAT-10` → `OQ-CAT-12` | Whether defaults exist affects the first-run empty state and the navigation entry point. |
-| `OQ-CAT-08` → `OQ-CAT-04` | Adding `taskCount` changes the category representation and requires a Tasks-feature join. |
 | `OQ-CAT-14` → `OQ-CAT-04` | A hard cap affects pagination limits and abuse handling. |
 | `OQ-CAT-01` → all | If Categories is not Feature 02, this documentation set must be renumbered and the cross-feature order must be re-planned. |
 | `OQ-CAT-13` → `OQ-CAT-12` | Offline/caching decisions affect the screen/state architecture but not the navigation entry point itself. |
@@ -140,7 +138,7 @@ Some decisions constrain others. Decide these first, or decide them as a set.
 
 ## 4. Priority decisions — contract, sequencing, and delete UX
 
-This section analyzes the six **Blocking** decisions together with three decisions that are tightly coupled to the same contract/UI surface: `OQ-CAT-01` (Important, planning), `OQ-CAT-07` (Important, delete UX), and `OQ-CAT-08` (Deferred, representation). Only the six Blocking items must be decided before the Technical Design is frozen; the others are grouped here because they constrain the same endpoint or screen design. None is decided.
+This section retains analysis for remaining open decisions. The six **Blocking** items and `OQ-CAT-01` are discussed here; former `OQ-CAT-07` and `OQ-CAT-08` are resolved/superseded by the latest approved task-deletion requirements and are no longer proposals. Category count, preview, warning, and review behavior are fixed in the main/feature specifications.
 
 ---
 
@@ -243,18 +241,18 @@ This section analyzes the six **Blocking** decisions together with three decisio
 
 ---
 
-### OQ-CAT-04 — Category response shape, success statuses, list envelope, and pagination
+### OQ-CAT-04 — Create/list/update response shape, statuses, and pagination
 
 **Source:** Feature specification `§7.3`–`§7.8`, `FR-CAT-007`, `FR-CAT-013`, `FR-CAT-028`, `FR-CAT-038`, `AC-CAT-CREATE-01`, `AC-CAT-LIST-04/05`; main spec §2.5 says “optional q, pagination” but does not define the response or parameter names.
 
-**Decision needed:** What fields does a category resource return? Is it returned directly or wrapped? What are the success statuses? What is the list envelope? Are pagination parameters `limit`/`cursor` or `page`/`pageSize`? What are the defaults and caps?
+**Decision needed:** What fields does a category resource return (including the required `taskCount`)? Is it returned directly or wrapped? What are the create/list/update success statuses? What is the list envelope? Are pagination parameters `limit`/`cursor` or `page`/`pageSize`? What are the defaults and caps? Category DELETE is independently fixed at `204`; it is not part of this OQ.
 
 **Why it matters:** This is the contract the frontend types, pagination logic, tests, and future Tasks feature consume. A wrong choice creates a second contract change when Tasks embeds `categories`. It also determines whether the client can paginate stably.
 
 **Options:**
 
-- **A. Direct resource `{ id, name, color, createdAt, updatedAt }`; `POST` → `201` resource, `GET`/`PATCH` → `200` resource, `DELETE` → `204`; list → `{ items, nextCursor }` with `limit` (default 50, max 100) and opaque `cursor`.**
-- **B. Wrapped resource `{ category: ... }`; list → `{ items, page, pageSize, total }` with `page`/`pageSize`, matching the task list’s named pagination style.**
+- **A. Direct resource `{ id, name, color, taskCount, createdAt, updatedAt }`; `POST` → `201` resource, `GET`/`PATCH` → `200` resource; list → `{ items, nextCursor }` with `limit` (default 50, max 100) and opaque `cursor`. Category DELETE is fixed independently at `204` and is not a choice in this OQ.**
+- **B. Wrapped resource `{ category: ... }` (including required `taskCount`); list → `{ items, page, pageSize, total }` with `page`/`pageSize`, matching the task list’s named pagination style.**
 - **C. No pagination in the MVP; `GET /categories` returns `{ items }` with all categories.** This is simplest but conflicts with the main specification’s statement that pagination is supported.
 
 **Trade-offs:**
@@ -263,7 +261,7 @@ This section analyzes the six **Blocking** decisions together with three decisio
 - **B** is consistent with the task list’s `page`/`pageSize` naming and gives a total count, but offset pagination can drift under concurrent inserts and requires an extra count query. The wrapped resource differs from the embedded Task category shape.
 - **C** is the least work but contradicts “pagination supported” and would need a later contract change for users with many categories.
 
-**Recommendation (proposal only — not approved):** **A — direct resource, `201`/`200`/`204`, `{ items, nextCursor }`, `limit`/`cursor` with default 50 and max 100.** Justification: the embedded Task category shape is `{ id, name, color }`, so a direct category resource extends it naturally; cursor pagination is already the only fully specified pagination pattern in the main specification; and a default of 50 keeps a typical category list in one page. If the Product Owner prefers consistency with the task list’s `page`/`pageSize`, choose B, but update the Task embedding contract and pagination tests accordingly.
+**Recommendation (proposal only — not approved):** **A — direct resource with required `taskCount`; `POST 201`, `GET/PATCH 200`; `{ items, nextCursor }`, `limit`/`cursor` with default 50 and max 100.** Category DELETE is already fixed at `204` and is outside this OQ. Justification: the embedded Task category shape is `{ id, name, color }`, so a direct category resource extends it naturally; cursor pagination is already the only fully specified pagination pattern in the main specification; and a default of 50 keeps a typical category list in one page. If the Product Owner prefers consistency with the task list’s `page`/`pageSize`, choose B, but update the Task embedding contract and pagination tests accordingly.
 
 **Impact:**
 
@@ -342,108 +340,46 @@ This section analyzes the six **Blocking** decisions together with three decisio
 
 ---
 
-### OQ-CAT-07 — Delete confirmation and warning copy
+### OQ-CAT-07 — Delete confirmation, warning, and review (resolved/superseded)
 
-**Source:** Feature specification `§6.4`, `FR-CAT-042`, `AC-CAT-UI-05`; main spec §2.5 only says delete cascades assignments and never deletes tasks.
+**Status:** The latest explicit task requirement supersedes this historical OQ. Category deletion is permanently destructive, so the UI MUST show the exact affected-task count, offer an authenticated read-only review of the category-scoped tasks, and clearly warn that every affected task will be permanently deleted, including tasks in Trash and tasks linked to other categories. Cancel sends no DELETE request. Confirmation performs the transactional hard cascade. The preview has loading, empty, error/retry, and populated states.
 
-**Decision needed:** Does deleting a category require confirmation? What does the confirmation say? Is there an undo? Is deletion immediate or deferred?
-
-**Why it matters:** Deleting a category is irreversible and removes assignments from tasks. Users need to understand that tasks are not deleted but will lose the category. A confirmation reduces accidental data loss; an undo pattern would require a different data model (soft delete or delayed hard delete) that the main specification does not define.
-
-**Options:**
-
-- **A. A custom confirmation dialog with explicit copy: “Tasks in this category will not be deleted. They will no longer have this category.” Cancel and destructive Delete actions; no undo; the row is removed after `204`.**
-- **B. Swipe-to-delete with an undo snackbar.** This requires a delayed delete or a restore endpoint, neither of which is approved.
-- **C. No confirmation.** This is fast but risks accidental loss of assignments and is not acceptable for a destructive action.
-
-**Trade-offs:**
-
-- **A** is clear, accessible, and matches the approved hard-delete contract. It adds one tap and a modal component.
-- **B** gives a modern UX but conflicts with immediate hard delete and requires new product/API behavior (restore or soft delete for categories).
-- **C** is the least safe.
-
-**Recommendation (proposal only — not approved):** **A — confirmation dialog with explicit non-destructive-task copy, no undo.** Justification: it matches the approved hard-delete behavior, prevents accidental deletion, and avoids inventing a category restore feature. Use a cross-platform modal rather than a native-only alert so the copy and accessibility are consistent on iOS, Android, and web preview.
-
-**Impact:**
-
-- **UX:** One confirmation step; clear consequences; no undo.
-- **Business:** Reduces accidental assignment loss; no new restore contract.
-- **API:** No change; the client sends `DELETE` only after confirmation.
-- **Data:** No soft-delete column; hard delete remains.
-
-**Priority:** **Important (P1).**
+This replaces the old non-destructive warning copy, swipe/undo proposal, and “no confirmation” alternative. There is no category restore/undo contract. See the current requirements in `docs/specification.md` §1.7/§2.5 and `specification.md` FR-CAT-030–050, AC-CAT-DELETE-01–06, and AC-CAT-UI-05/12.
 
 ---
 
-### OQ-CAT-08 — Task counts in category responses
+### OQ-CAT-08 — Task counts and category preview (resolved/superseded)
 
-**Source:** Feature specification `§1.4`, `§7.3`, `BR-CAT-09`; main spec does not include a count in the category representation.
+**Status:** The latest explicit task requirement supersedes this historical OQ. Category resources expose `taskCount`, counting every assigned task exactly once across active and Trash states. `GET /categories/:categoryId/tasks` is the authenticated, owner-scoped, read-only paginated preview; its `total` uses the same count semantics and returns useful task details and category names. It does not add a separate statistics endpoint or require a new migration.
 
-**Decision needed:** Should `GET /categories` or `GET /categories/:id` return a `taskCount` (or similar) field? If so, does it count active tasks, trashed tasks, or both?
-
-**Why it matters:** Counts are useful for a category list (“Work · 12 tasks”) but require a join/aggregation against `tasks` and `task_categories`, which do not exist yet. They also raise questions about trashed tasks, deleted categories, and performance. Adding them later is a representation change that the frontend and tests must absorb.
-
-**Options:**
-
-- **A. No task counts in the MVP.** The category resource is exactly `{ id, name, color, createdAt, updatedAt }`.
-- **B. Add `taskCount` in the category list/detail, counting active tasks only.** This requires the Tasks feature and an aggregate query.
-- **C. Add a separate `GET /categories/stats` endpoint.** This keeps the resource lean but adds an endpoint not in the main specification.
-
-**Trade-offs:**
-
-- **A** keeps the category contract independent of Tasks and avoids an empty/meaningless count before task assignment exists.
-- **B** improves the list’s usefulness but couples Categories to Tasks and needs a clear trashed-task rule.
-- **C** avoids changing the resource but adds a new endpoint and a second request.
-
-**Recommendation (proposal only — not approved):** **A — no task counts in the MVP; defer B until the Tasks feature exists and the Product Owner defines whether trashed tasks count.** Justification: the main specification does not include counts, and implementing them now would require a table that this feature must not create.
-
-**Impact:**
-
-- **UX:** The list shows names/colors only; no count badges.
-- **Business:** No analytics/usage signal in the MVP.
-- **API:** No new field or endpoint.
-- **Data:** No join/aggregation; avoids a dependency on `tasks`.
-
-**Priority:** **Deferred (P2).**
+This replaces the old options to omit counts, count only active tasks, or add an independent stats endpoint. See the current contracts in `docs/specification.md` §2.5 and `specification.md` FR-CAT-038/048/049 and §7.2–7.5.
 
 ---
 
-### OQ-CAT-09 — PATCH no-op and DELETE idempotency
+### OQ-CAT-09 — PATCH no-op behavior (category DELETE is settled)
 
-**Source:** Feature specification `§7.7`, `§7.8`, `FR-CAT-027`, `FR-CAT-032`, `AC-CAT-UPDATE-06`, `AC-CAT-DELETE-02`; main spec defines `204` delete but not second-delete or no-op PATCH behavior.
+**Source:** Feature specification `FR-CAT-027` and `AC-CAT-UPDATE-06`; the category DELETE contract is already fixed at idempotent `204` for owned, repeated, missing, and foreign IDs.
 
-**Decision needed:** What happens when a PATCH changes nothing (for example the same name and color, or only whitespace/case changes that canonicalize to the same key)? What happens when a PATCH body is empty? What happens when DELETE is called twice?
-
-**Why it matters:** The client needs deterministic behavior for double-taps, stale screens, and retries. The API contract and tests need a stable status. A no-op PATCH that returns `409` would be surprising; a second DELETE that returns `204` can hide a stale UI; an empty PATCH that returns `200` would silently do nothing.
+**Decision needed:** What happens when a PATCH changes nothing, or when its body contains no writable fields?
 
 **Options:**
 
-- **A. No-op PATCH (at least one field supplied, but values are unchanged) → `200` with the current resource; empty PATCH (no fields) → `400 VALIDATION_ERROR`; second DELETE → `404 NOT_FOUND`.**
-- **B. No-op PATCH → `400 VALIDATION_ERROR`; second DELETE → `204 No Content` (idempotent).**
-- **C. No-op PATCH → `200`; second DELETE → `204`.**
+- **A. No-op PATCH → `200` with the current resource; empty PATCH → `400 VALIDATION_ERROR`.**
+- **B. Both no-op and empty PATCH → `400 VALIDATION_ERROR`.**
 
-**Trade-offs:**
+**Trade-offs:** Option A makes a valid but unchanged update harmless while rejecting an empty request; option B requires every accepted PATCH to change data but treats casing/whitespace normalization more strictly.
 
-- **A** is explicit: an empty request is a client bug, a no-op update is harmless, and a second delete means the resource is gone. It matches the ownership convention that missing resources are `404`.
-- **B** treats PATCH as “must change something” and DELETE as idempotent. It is defensible but makes a double-tap delete look successful even if another device already deleted it.
-- **C** is the most forgiving but hides stale state and makes the second delete indistinguishable from the first.
+**Recommendation (proposal only):** Option A. The existing service returns the current representation for a no-op and the schema rejects an empty body; keep this OQ open until the product decision is formally recorded.
 
-**Recommendation (proposal only — not approved):** **A — no-op PATCH `200`, empty PATCH `400`, second DELETE `404`.** Justification: it gives clients a clear “nothing to change” success, rejects malformed empty updates, and surfaces a stale screen on delete so the client can refresh. The client treats `404` on delete as “already gone” and refreshes the list.
+**Category DELETE is not part of this open question.** It returns idempotent `204`, with the destructive task cascade described under the resolved `OQ-CAT-07/08` requirements.
 
-**Impact:**
-
-- **UX:** Double-tap delete refreshes the list instead of showing a false success; no-op save is harmless.
-- **Business:** No data-loss impact.
-- **API:** Status behavior is frozen for PATCH and DELETE.
-- **Data:** No schema change; no soft delete.
-
-**Priority:** **Blocking (P0).**
+**Priority:** **Blocking (P0)** for PATCH semantics only.
 
 ---
 
 ## 5. Remaining decisions
 
-These items are Important or Deferred. They do not prevent the initial Technical Design, but they must be decided before the related UX or production work is declared complete.
+These items are Important or Deferred. They do not block the existing provisional Technical Design, but they must be decided before the related UX or production work is declared complete.
 
 ---
 
@@ -612,41 +548,40 @@ These items are Important or Deferred. They do not prevent the initial Technical
 
 ---
 
-## 6. Minimum decision set to start Technical Design
+## 6. Minimum decision set to freeze Technical Design
 
-Technical Design for Categories may start only after the six Blocking items are decided. The planning confirmation (`OQ-CAT-01`) should also be resolved before repository numbering or cross-feature links are finalized, but it does not block the category design itself. The Important items can be decided in parallel with design, but the related UX cannot be declared complete until they are resolved.
+The category Technical Design and implementation already exist, with open-OQ choices explicitly provisional. The six Blocking items below remain necessary to finalize the undecided contracts and approve the design; the destructive category-delete/count/preview requirements are already fixed and are not blockers. Resolve `OQ-CAT-01` before repository numbering or cross-feature links are finalized; it does not block the category design itself. Important items may be decided in parallel, but the related UX cannot be declared complete until they are resolved.
 
 **Blocking set (required before freezing the design):**
 
 | Order | OQ | Why it matters | Status |
 |---:|---|---|---|
-| 1 | `OQ-CAT-04` | Defines the resource shape, statuses, list envelope, and pagination. | Open |
+| 1 | `OQ-CAT-04` | Defines create/list/update resource shape and statuses, list envelope, and pagination; Category DELETE is already fixed at `204`. | Open |
 | 2 | `OQ-CAT-05` | Defines the order and cursor payload. | Open |
 | 3 | `OQ-CAT-06` | Defines the search predicate and query behavior. | Open |
 | 4 | `OQ-CAT-02` | Defines name validation and boundary tests. | Open |
 | 5 | `OQ-CAT-03` | Defines color validation and clearing. | Open |
-| 6 | `OQ-CAT-09` | Defines no-op PATCH and second-DELETE behavior. | Open |
+| 6 | `OQ-CAT-09` | Defines no-op PATCH behavior only; category DELETE is already `204` for owned, repeated, missing, and foreign IDs. | PATCH semantics open |
 
 **Planning confirmation (before numbering/links are finalized):**
 
 - `OQ-CAT-01` — confirms Categories as Feature 02 and the order before Tasks.
 
-After the blocking set, the Important items can be decided before the related frontend work is completed:
+The delete confirmation/review/count requirements (`OQ-CAT-07/08`) are resolved by the latest explicit task requirement and are not open blockers. Remaining Important items can be decided before related UI is declared complete:
 
-- `OQ-CAT-07` — before the delete UI is finalized.
 - `OQ-CAT-10` — before the first-run empty state is finalized.
 - `OQ-CAT-11` — before the color picker is finalized.
 - `OQ-CAT-12` — before the app-shell entry point is finalized.
 
 Deferred items can be decided before production hardening:
 
-- `OQ-CAT-08`, `OQ-CAT-13`, `OQ-CAT-14`.
+- `OQ-CAT-13`, `OQ-CAT-14`.
 
 ---
 
 ## 7. Decision log
 
-Record only explicit Product Owner decisions here. An empty row means the question remains **Open**. No row is filled in this brief.
+Record explicit decisions and superseding requirements here. An empty row means an unresolved question remains **Open**; `OQ-CAT-07/08` are filled with the latest approved requirements.
 
 | OQ | Decision (option or modified option) | Rationale | Documents to update | Decided by | Date |
 |---|---|---|---|---|---|
@@ -656,8 +591,8 @@ Record only explicit Product Owner decisions here. An empty row means the questi
 | `OQ-CAT-04` | | | | | |
 | `OQ-CAT-05` | | | | | |
 | `OQ-CAT-06` | | | | | |
-| `OQ-CAT-07` | | | | | |
-| `OQ-CAT-08` | | | | | |
+| `OQ-CAT-07` | Category deletion permanently deletes every assigned active/trashed task and all its associations atomically; confirmation shows exact count, offers read-only review, and warns of permanent deletion; Cancel performs no request. | Explicit latest task requirement; prevents unreviewed destructive loss. | Main spec §1.7/§2.5/§4.2; category specification; category/task technical designs. | Latest explicit task requirement | 2026-12-12 |
+| `OQ-CAT-08` | Category `taskCount` and preview `total` count distinct assigned active and trashed tasks; authenticated owner-scoped read-only paginated preview returns useful task details and loading/empty/error states. | Counts and review use the same affected-task set before permanent deletion. | Main spec §2.5; category specification; category technical design; frontend/backend tests. | Latest explicit task requirement | 2026-12-12 |
 | `OQ-CAT-09` | | | | | |
 | `OQ-CAT-10` | | | | | |
 | `OQ-CAT-11` | | | | | |
@@ -675,25 +610,25 @@ Record only explicit Product Owner decisions here. An empty row means the questi
 - [ ] Any decision that changes a contract has been reflected in the feature specification and Technical Design.
 - [ ] The decision log contains no recommendation treated as approved.
 
-### 7.2 Provisional implementation decisions (not Product Owner approved)
+### 7.2 Open-OQ implementation assumptions and superseded history
 
-Feature 02 was implemented before the Product Owner signed off on the Open Questions. To avoid blocking delivery, the team applied the recommendations in this document as **provisional** decisions. They are recorded here for traceability only; they do not replace the explicit decisions required in §7 and are expected to be confirmed or revised during review.
+Feature 02 was implemented before the Product Owner signed off on the still-open questions. Rows for those open OQs record implementation assumptions only; they remain **provisional** and do not replace the decisions required in §7. The former `OQ-CAT-07/08` rows are superseded—not provisional—and `OQ-CAT-09`'s category DELETE status is fixed at `204`; only its PATCH no-op semantics remain open.
 
-| OQ | Provisional decision applied | Basis | Provisional? | Date |
+| OQ | Implementation assumption / superseding status | Basis | Status | Date |
 |---|---|---|---|---|
-| `OQ-CAT-01` | Categories is Feature 02, implemented before Tasks (Feature 03). | Documented feature order. | Yes | 2026-12-07 |
-| `OQ-CAT-02` | Trim; 1–50 Unicode code points; reject control/line-separator/bidi-override characters; allow letters, digits, spaces, punctuation, emoji, ZWNJ/ZWJ; reject canonical-empty; preserve internal spaces in the visible name. | Recommendation in §OQ-CAT-02. | Yes | 2026-12-07 |
-| `OQ-CAT-03` | Optional `#RRGGBB`; uppercase normalization; `null` clears on PATCH; no alpha, named, or 3-digit colors; colors are not unique. | Recommendation in §OQ-CAT-03. | Yes | 2026-12-07 |
-| `OQ-CAT-04` | Direct resource `{id,name,color,createdAt,updatedAt}`; `POST 201`, `GET/PATCH 200`, `DELETE 204`; list `{items,nextCursor}`; `limit` default 50 / max 100; opaque cursor. | Recommendation in §OQ-CAT-04. | Yes | 2026-12-07 |
-| `OQ-CAT-05` | Default sort `createdAt DESC, id DESC`; cursor is base64url JSON `{v:1,id}`; cursor row must be owned; deleted cursor row returns `400 VALIDATION_ERROR`. | Recommendation in §OQ-CAT-05. | Yes | 2026-12-07 |
-| `OQ-CAT-06` | `q` trimmed and canonicalized; substring match on `name_key`; literal `%`/`_`; empty means no filter; max 100 characters. | Recommendation in §OQ-CAT-06. | Yes | 2026-12-07 |
-| `OQ-CAT-07` | Destructive confirmation states that tasks in the category are **not** deleted and only lose the category link. | Recommendation in §OQ-CAT-07. | Yes | 2026-12-07 |
-| `OQ-CAT-08` | No task counts in category responses; no task-count badge in the MVP. | Recommendation in §OQ-CAT-08. | Yes | 2026-12-07 |
-| `OQ-CAT-09` | PATCH no-op returns `200` with the current resource; empty PATCH returns `400`; second DELETE returns `404`. | Recommendation in §OQ-CAT-09. | Yes | 2026-12-07 |
-| `OQ-CAT-10` | No default or seeded categories; first run shows an empty state with a create action. | Recommendation in §OQ-CAT-10. | Yes | 2026-12-07 |
-| `OQ-CAT-11` | Curated preset palette plus a “No color” option; no free hex input in the MVP. | Recommendation in §OQ-CAT-11. | Yes | 2026-12-07 |
-| `OQ-CAT-12` | Home entry card/button opens a dedicated Categories stack (`/(app)/categories`, `new`, `[categoryId]`). | Recommendation in §OQ-CAT-12. | Yes | 2026-12-07 |
-| `OQ-CAT-13` | Online-only; refetch on focus; no optimistic mutations or offline queue. | Recommendation in §OQ-CAT-13. | Yes | 2026-12-07 |
-| `OQ-CAT-14` | No maximum number of categories per user in the MVP. | Recommendation in §OQ-CAT-14. | Yes | 2026-12-07 |
+| `OQ-CAT-01` | Categories is Feature 02, implemented before Tasks (Feature 03). | Documented feature order. | Provisional | 2026-12-07 |
+| `OQ-CAT-02` | Trim; 1–50 Unicode code points; reject control/line-separator/bidi-override characters; allow letters, digits, spaces, punctuation, emoji, ZWNJ/ZWJ; reject canonical-empty; preserve internal spaces in the visible name. | Recommendation in §OQ-CAT-02. | Provisional | 2026-12-07 |
+| `OQ-CAT-03` | Optional `#RRGGBB`; uppercase normalization; `null` clears on PATCH; no alpha, named, or 3-digit colors; colors are not unique. | Recommendation in §OQ-CAT-03. | Provisional | 2026-12-07 |
+| `OQ-CAT-04` | Direct resource `{id,name,color,taskCount,createdAt,updatedAt}`; `POST 201`, `GET/PATCH 200`; list `{items,nextCursor}`; `limit` default 50 / max 100; opaque cursor. Category `taskCount` and `DELETE 204` are fixed; remaining response/list details are provisional. | Recommendation in §OQ-CAT-04 plus latest approved count/delete requirements. | Partially provisional | 2026-12-12 |
+| `OQ-CAT-05` | Default sort `createdAt DESC, id DESC`; cursor is base64url JSON `{v:1,id}`; cursor row must be owned; deleted cursor row returns `400 VALIDATION_ERROR`. | Recommendation in §OQ-CAT-05. | Provisional | 2026-12-07 |
+| `OQ-CAT-06` | `q` trimmed and canonicalized; substring match on `name_key`; literal `%`/`_`; empty means no filter; max 100 characters. | Recommendation in §OQ-CAT-06. | Provisional | 2026-12-07 |
+| `OQ-CAT-07` | Historical non-destructive warning is superseded. Current approved flow shows exact count, read-only review, and permanent-delete warning; cancel sends no request. | Latest explicit task requirement; see §7 decision log. | Superseded | 2026-12-12 |
+| `OQ-CAT-08` | Historical no-count proposal is superseded; count distinct active+Trash tasks and expose an authenticated category-scoped task preview. | Latest explicit task requirement; see §7 decision log. | Superseded | 2026-12-12 |
+| `OQ-CAT-09` | PATCH no-op currently returns `200`; empty PATCH is `400`; category DELETE is idempotent `204` for repeated/missing/foreign IDs. Only PATCH no-op approval remains open. | Existing implementation/tests and main-spec category-delete contract. | PATCH semantics open; DELETE fixed | 2026-12-12 |
+| `OQ-CAT-10` | No default or seeded categories; first run shows an empty state with a create action. | Recommendation in §OQ-CAT-10. | Provisional | 2026-12-07 |
+| `OQ-CAT-11` | Curated preset palette plus a “No color” option; no free hex input in the MVP. | Recommendation in §OQ-CAT-11. | Provisional | 2026-12-07 |
+| `OQ-CAT-12` | Home entry card/button opens a dedicated Categories stack (`/(app)/categories`, `new`, `[categoryId]`). | Recommendation in §OQ-CAT-12. | Provisional | 2026-12-07 |
+| `OQ-CAT-13` | Online-only; refetch on focus; no optimistic mutations or offline queue. | Recommendation in §OQ-CAT-13. | Provisional | 2026-12-07 |
+| `OQ-CAT-14` | No maximum number of categories per user in the MVP. | Recommendation in §OQ-CAT-14. | Provisional | 2026-12-07 |
 
 **Assumption used during implementation:** the API error envelope, auth middleware, and refresh behaviour from Feature 01 are reused unchanged; the Categories backend adds no new error taxonomy beyond `VALIDATION_ERROR`, `NOT_FOUND`, `CONFLICT` (may already exist for auth), and the existing envelope.

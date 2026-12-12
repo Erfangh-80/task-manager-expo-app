@@ -1,5 +1,9 @@
 import { prisma } from "../../db/prisma";
 import type { Prisma } from "../../generated/prisma/client";
+import {
+  TASK_CATEGORIES_INCLUDE,
+  type TaskWithCategories,
+} from "../tasks/tasks.mappers";
 import type { CategoryWithTaskCount } from "./categories.mappers";
 
 export const MAX_CATEGORIES_PER_USER = 50;
@@ -30,6 +34,13 @@ export interface ListCategoriesRecordInput {
   canonicalQuery: string;
   limit: number;
   cursorId: string | null;
+}
+
+export interface ListCategoryTasksRecordInput {
+  userId: string;
+  categoryId: string;
+  page: number;
+  pageSize: number;
 }
 
 /**
@@ -134,13 +145,62 @@ export async function updateCategory(
   });
 }
 
+export async function listCategoryTasks(
+  input: ListCategoryTasksRecordInput,
+): Promise<{ items: TaskWithCategories[]; total: number }> {
+  const where: Prisma.TaskWhereInput = {
+    userId: input.userId,
+    taskCategories: {
+      some: { categoryId: input.categoryId, userId: input.userId },
+    },
+  };
+
+  const [items, total] = await Promise.all([
+    prisma.task.findMany({
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (input.page - 1) * input.pageSize,
+      take: input.pageSize,
+      include: TASK_CATEGORIES_INCLUDE,
+    }),
+    prisma.task.count({ where }),
+  ]);
+
+  return { items, total };
+}
+
 export async function deleteCategory(
   userId: string,
   id: string,
 ): Promise<number> {
-  const result = await prisma.category.deleteMany({
-    where: { id, userId },
-  });
+  return prisma.$transaction(async (tx) => {
+    const ownedCategory = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "categories"
+      WHERE "id" = ${id}::uuid AND "user_id" = ${userId}::uuid
+      FOR UPDATE
+    `;
 
-  return result.count;
+    if (ownedCategory.length === 0) {
+      return 0;
+    }
+
+    const assignments = await tx.taskCategory.findMany({
+      where: { categoryId: id, userId },
+      select: { taskId: true },
+    });
+    const taskIds = Array.from(new Set(assignments.map(({ taskId }) => taskId)));
+
+    if (taskIds.length > 0) {
+      await tx.task.deleteMany({
+        where: { id: { in: taskIds }, userId },
+      });
+    }
+
+    const result = await tx.category.deleteMany({
+      where: { id, userId },
+    });
+
+    return result.count;
+  });
 }

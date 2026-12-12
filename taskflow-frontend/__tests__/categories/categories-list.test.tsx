@@ -37,11 +37,12 @@ const category = (
   id: string,
   name: string,
   color: string | null = null,
+  taskCount = 0,
 ): Category => ({
   id,
   name,
   color,
-  taskCount: 0,
+  taskCount,
   createdAt: "2026-12-07T10:00:00.000Z",
   updatedAt: "2026-12-07T10:00:00.000Z",
 });
@@ -129,6 +130,26 @@ describe("CategoriesScreen", () => {
 
     expect(router?.push).toHaveBeenCalledWith({
       pathname: "/(app)/categories/[categoryId]",
+      params: { categoryId: "cat-1" },
+    });
+  });
+
+  it("shows a unique task count and opens the category-scoped task preview", async () => {
+    mockApi.list.mockResolvedValueOnce({
+      items: [category("cat-1", "Work", null, 3)],
+      nextCursor: null,
+    });
+
+    await renderScreen();
+    await waitFor(() => expect(screen.getByText("Work")).toBeTruthy());
+
+    const count = screen.getByTestId("category-task-count-cat-1");
+    expect(count.props.accessibilityLabel).toContain("3");
+
+    await fireEvent.press(count);
+
+    expect(router?.push).toHaveBeenCalledWith({
+      pathname: "/(app)/categories/[categoryId]/tasks",
       params: { categoryId: "cat-1" },
     });
   });

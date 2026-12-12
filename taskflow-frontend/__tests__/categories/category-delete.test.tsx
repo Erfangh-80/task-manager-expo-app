@@ -56,22 +56,17 @@ beforeEach(() => {
 });
 
 describe("delete category confirmation", () => {
-  it("explains that tasks are not deleted", async () => {
+  it("shows the exact zero count before confirming category deletion", async () => {
     await openEditAndDeleteDialog();
 
-    expect(
-      screen.getByText(
-        "کارهای این دسته‌بندی حذف نمی‌شوند؛ فقط دیگر این دسته‌بندی را نخواهند داشت.",
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(/به 0 کار پیوند دارد/)).toBeTruthy();
   });
 
-  it("warns when the category is linked to tasks", async () => {
+  it("warns that every associated task will be permanently deleted and can be reviewed", async () => {
     await openEditAndDeleteDialog({ ...work, taskCount: 3 });
 
-    expect(
-      screen.getByText(/این دسته‌بندی به 3 کار پیوند دارد/),
-    ).toBeTruthy();
+    expect(screen.getByText(/همه 3 کار برای همیشه حذف می‌شوند/)).toBeTruthy();
+    expect(screen.getByTestId("category-delete-review")).toBeTruthy();
   });
 
   it("cancels without sending a request", async () => {

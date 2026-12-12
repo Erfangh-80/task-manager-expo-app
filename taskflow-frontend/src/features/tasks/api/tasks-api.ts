@@ -68,6 +68,23 @@ export function createTasksApi(request: AuthenticatedRequest) {
       );
     },
 
+    listCategoryTasks(
+      categoryId: string,
+      page = 1,
+      pageSize = 50,
+      signal?: AbortSignal,
+    ): Promise<TaskListResponse> {
+      const search = new URLSearchParams({
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+
+      return request<TaskListResponse>(
+        `/api/v1/categories/${categoryId}/tasks?${search.toString()}`,
+        signal ? { signal } : {},
+      );
+    },
+
     get(id: string, signal?: AbortSignal): Promise<Task> {
       return request<Task>(
         `/api/v1/tasks/${id}`,

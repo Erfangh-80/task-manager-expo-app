@@ -87,6 +87,16 @@ export function CategoriesScreen() {
     [router],
   );
 
+  const handleTaskCountPress = useCallback(
+    (id: string) => {
+      router.push({
+        pathname: "/(app)/categories/[categoryId]/tasks",
+        params: { categoryId: id },
+      });
+    },
+    [router],
+  );
+
   const handleClearSearch = useCallback(() => {
     setSearchText("");
     void refresh("");
@@ -98,9 +108,13 @@ export function CategoriesScreen() {
 
   const renderItem = useCallback(
     ({ item }: { item: Category }) => (
-      <CategoryRow category={item} onPress={handleRowPress} />
+      <CategoryRow
+        category={item}
+        onPress={handleRowPress}
+        onCountPress={handleTaskCountPress}
+      />
     ),
-    [handleRowPress],
+    [handleRowPress, handleTaskCountPress],
   );
 
   const keyExtractor = useCallback((item: Category) => item.id, []);

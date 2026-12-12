@@ -73,6 +73,25 @@ describe("DELETE /api/v1/tasks/:taskId", () => {
     expect((await listTrash(user.id)).body.items[0].id).toBe(task.id);
   });
 
+  it("soft-deletes a task with multiple category links without removing any assignment", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const work = await createTestCategory({ userId: user.id, name: "Work" });
+    const personal = await createTestCategory({ userId: user.id, name: "Personal" });
+    const task = await createTestTask({
+      userId: user.id,
+      title: "Keep my labels in Trash",
+      categoryIds: [work.id, personal.id],
+    });
+
+    const response = await deleteTask(user.id, task.id);
+
+    expect(response.status).toBe(204);
+    expect((await listTrash(user.id)).body.items[0].categoryIds).toEqual(
+      expect.arrayContaining([work.id, personal.id]),
+    );
+    expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(2);
+  });
+
   it("returns 204 for a second delete", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const task = await createTestTask({ userId: user.id });
