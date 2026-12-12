@@ -1,0 +1,906 @@
+# TaskFlow — Tasks Technical Design
+
+| Field | Value |
+|---|---|
+| Feature | `03-tasks` |
+| Status | **Implemented provisionally; contract recommendations await Product Owner approval** |
+| Source of truth | [`docs/specification.md`](../../specification.md) |
+| Feature requirements | [`specification.md`](specification.md) |
+| Product decisions | [`product-decisions.md`](product-decisions.md) |
+| Architecture context | [`docs/architecture/system-architecture.md`](../../system-architecture.md) |
+| Dependencies | [`01-authentication`](../01-authentication/technical-design.md), [`02-categories`](../02-categories/technical-design.md) |
+| Implementation status | Backend and frontend implemented with tests; see §7 for validation commands and §8 for known limits |
+| Last reviewed | 2026-12-10 |
+
+> **Authority.** The main specification and the Tasks Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is invented here.
+
+> **Provisional decisions.** `OQ-TASK-02`–`07`, `11`, and `15` were applied provisionally to unblock delivery. They are logged in `product-decisions.md` §7.2 and marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Code and tests follow them consistently.
+
+> **Independence.** `taskflow-frontend` and `taskflow-backend` remain separate projects with independent `package.json`, lockfiles, TypeScript configs, tests, and Git history. HTTP JSON is the only integration boundary; request/response types are declared in both projects. No shared runtime package is introduced.
+
+---
+
+## 0. Design summary
+
+Tasks adds the core user-owned work item and the first use of `task_categories`.
+
+**Database guarantees**
+
+- `tasks` has the approved status/`completed_at` CHECK constraint.
+- `tasks.search_key` is trigger-maintained from canonicalized title + description.
+- `task_categories` uses two composite foreign keys, `(task_id, user_id) → tasks(id, user_id)` and `(category_id, user_id) → categories(id, user_id)`, both `ON DELETE CASCADE`. Cross-user assignment is impossible at the database level.
+- Category deletion removes only assignments; tasks are untouched.
+
+**Backend**
+
+- Module: `src/modules/tasks/` following routes → controller → service → repository.
+- Reuses `requireAuth`, `HttpError`, the global error handler, and existing Prisma setup.
+- All task reads/writes include `userId` in the database predicate.
+- `categoryIds` replacement runs in a transaction with same-user validation before assignment writes.
+- Status transitions compute `completedAt` on the server; the field is absent from request schemas.
+- Today/overdue use the user’s stored IANA timezone through `Intl.DateTimeFormat`.
+- List/Trash use page-based pagination per the main specification.
+
+**Frontend**
+
+- Feature module: `src/features/tasks/` with API, hooks, validation, Jalali formatting, components, and screens.
+- Routes: `/(app)/tasks`, `/(app)/tasks/new`, `/(app)/tasks/[taskId]`, `/(app)/tasks/trash`.
+- Virtualized `FlatList`, stable `useCallback` renderers, memoized rows.
+- Full loading/empty/no-results/error/retry/refreshing/success states.
+- Abort controllers and request-id guards drop stale responses; submit guards prevent duplicates.
+- Persian-first RTL, English LTR, Jalali due-date display, accessible labels/roles/states.
+- Reuses `requestWithAuth`, `ApiError`, `FormField`, `SubmitButton`, `FormError`, `ConfirmDialog`, i18n, and theme tokens.
+
+---
+
+## 1. Scope and Architecture
+
+### 1.1 In scope
+
+| Area | Implementation |
+|---|---|
+| List | `GET /api/v1/tasks` with filters, search, sort, page/pageSize. |
+| Create | `POST /api/v1/tasks` with atomic category assignment. |
+| Detail | `GET /api/v1/tasks/:taskId` active-only. |
+| Update | `PATCH /api/v1/tasks/:taskId` partial fields + atomic category replacement. |
+| Soft delete | `DELETE /api/v1/tasks/:taskId` sets `deleted_at`. |
+| Trash | `GET /api/v1/trash/tasks`, `POST /api/v1/trash/tasks/:taskId/restore`. |
+| Database | `task_status`, `task_priority`, `tasks`, `task_categories`, trigger, indexes, CHECK. |
+| Frontend | Task list, filters, create/edit, delete confirm, Trash/restore, Home entry. |
+| Tests | Backend unit/integration; frontend API/hook/component tests. |
+
+### 1.2 Out of scope
+
+Dashboard endpoints, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, rate limiting, category/auth redesign, new dependencies, shared packages, and physical-device verification claims.
+
+### 1.3 Responsibilities
+
+| Layer | Responsibility |
+|---|---|
+| Routes | Authentication middleware and path registration only. |
+| Controller | Parse request with Zod, read `request.auth.userId`, call service, send status. |
+| Service | Business rules: ownership, completion invariant, category validation orchestration, date filters, pagination, DTO mapping. |
+| Repository | Prisma queries and transactions; every task query includes `userId`; category validation query includes `userId`. |
+| Database | Constraints, composite FKs, CHECK invariant, canonical search key, indexes. |
+| Frontend API | Typed HTTP calls through `requestWithAuth`; no business rules. |
+| Frontend hooks | Request lifecycle, cancellation, stale-response guards, pagination, mutation states. |
+| Screens/components | Presentation, form state, accessibility, i18n, RTL, Jalali display. |
+
+### 1.4 Request lifecycle
+
+```text
+HTTP request
+  → requireAuth (401 on missing/invalid token)
+  → controller: Zod parse (400 on invalid input)
+  → service: ownership + business rules
+  → repository: Prisma transaction/query scoped by userId
+  → database constraints/triggers
+  → mapper: TaskDto
+  → JSON response
+```
+
+### 1.5 Implementation style
+
+- Functional, focused modules; no unnecessary abstractions.
+- HTTP concerns stay in controllers; business logic stays in services.
+- Raw SQL is limited to schema/trigger/index migration; runtime queries use Prisma.
+- No request bodies, tokens, task titles, or descriptions are logged at info level.
+- All writes use validation schemas and explicit field maps; unknown fields cannot become writable.
+
+---
+
+## 2. Database Design
+
+### 2.1 Relationship model
+
+```mermaid
+erDiagram
+    users ||--o{ tasks : owns
+    users ||--o{ categories : owns
+    tasks ||--o{ task_categories : has
+    categories ||--o{ task_categories : has
+
+    tasks {
+        uuid id PK
+        uuid user_id FK
+        text title
+        text description
+        task_status status
+        task_priority priority
+        timestamptz completed_at
+        date due_date
+        text search_key
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz deleted_at
+    }
+
+    task_categories {
+        uuid task_id PK
+        uuid category_id PK
+        uuid user_id
+        timestamptz created_at
+    }
+```
+
+### 2.2 Prisma schema additions
+
+```prisma
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+
+  @@map("task_status")
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+
+  @@map("task_priority")
+}
+
+model Task {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String        @map("user_id") @db.Uuid
+  title        String        @db.Text
+  description  String?       @db.Text
+  status       TaskStatus    @default(TODO)
+  priority     TaskPriority  @default(MEDIUM)
+  completedAt  DateTime?     @map("completed_at") @db.Timestamptz(6)
+  dueDate      DateTime?     @map("due_date") @db.Date
+  searchKey    String        @default("") @map("search_key") @db.Text
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime      @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt    DateTime?     @map("deleted_at") @db.Timestamptz(6)
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  taskCategories TaskCategory[]
+
+  @@unique([id, userId], map: "tasks_id_user_id_key")
+  @@index([userId, deletedAt, createdAt(sort: Desc)], map: "tasks_user_id_deleted_at_created_at_idx")
+  @@index([userId, deletedAt, dueDate], map: "tasks_user_id_deleted_at_due_date_idx")
+  @@index([userId, deletedAt, status], map: "tasks_user_id_deleted_at_status_idx")
+  @@index([userId, deletedAt, priority], map: "tasks_user_id_deleted_at_priority_idx")
+  @@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map: "tasks_search_key_trgm_idx")
+  @@map("tasks")
+}
+
+model TaskCategory {
+  taskId     String   @map("task_id") @db.Uuid
+  categoryId String   @map("category_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  task     Task     @relation(fields: [taskId, userId], references: [id, userId], onDelete: Cascade)
+  category Category @relation(fields: [categoryId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([taskId, categoryId])
+  @@index([categoryId, taskId], map: "task_categories_category_id_task_id_idx")
+  @@index([userId, taskId], map: "task_categories_user_id_task_id_idx")
+  @@map("task_categories")
+}
+```
+
+`User` gains `tasks Task[]`; `Category` gains `taskCategories TaskCategory[]`.
+
+**Why `searchKey` defaults to `""`.** The trigger overwrites it before insert/update. Prisma needs a value when the application omits the field. The application never writes `searchKey` explicitly.
+
+**Why enum order matters.** PostgreSQL and Prisma sort enums by declaration order. `LOW → MEDIUM → HIGH → URGENT` gives the required descending priority rank.
+
+### 2.3 Migration SQL (additive)
+
+```sql
+CREATE TYPE "task_status" AS ENUM ('TODO', 'IN_PROGRESS', 'DONE');
+CREATE TYPE "task_priority" AS ENUM ('LOW', 'MEDIUM', 'HIGH', 'URGENT');
+
+CREATE TABLE "tasks" (
+    "id" UUID NOT NULL DEFAULT gen_random_uuid(),
+    "user_id" UUID NOT NULL,
+    "title" TEXT NOT NULL,
+    "description" TEXT,
+    "status" "task_status" NOT NULL DEFAULT 'TODO',
+    "priority" "task_priority" NOT NULL DEFAULT 'MEDIUM',
+    "completed_at" TIMESTAMPTZ(6),
+    "due_date" DATE,
+    "search_key" TEXT NOT NULL DEFAULT '',
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "deleted_at" TIMESTAMPTZ(6),
+    CONSTRAINT "tasks_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "tasks_status_completed_at_check" CHECK (
+      ("status" = 'DONE' AND "completed_at" IS NOT NULL) OR
+      ("status" <> 'DONE' AND "completed_at" IS NULL)
+    ),
+    CONSTRAINT "tasks_title_not_blank" CHECK (btrim("title") <> '')
+);
+
+CREATE UNIQUE INDEX "tasks_id_user_id_key" ON "tasks"("id", "user_id");
+CREATE INDEX "tasks_user_id_deleted_at_created_at_idx"
+  ON "tasks"("user_id", "deleted_at", "created_at" DESC);
+CREATE INDEX "tasks_user_id_deleted_at_due_date_idx"
+  ON "tasks"("user_id", "deleted_at", "due_date");
+CREATE INDEX "tasks_user_id_deleted_at_status_idx"
+  ON "tasks"("user_id", "deleted_at", "status");
+CREATE INDEX "tasks_user_id_deleted_at_priority_idx"
+  ON "tasks"("user_id", "deleted_at", "priority");
+
+ALTER TABLE "tasks" ADD CONSTRAINT "tasks_user_id_fkey"
+  FOREIGN KEY ("user_id") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE OR REPLACE FUNCTION app_tasks_set_search_key()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.search_key := app_canonicalize_text(
+    coalesce(NEW.title, '') || ' ' || coalesce(NEW.description, '')
+  );
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER tasks_set_search_key
+BEFORE INSERT OR UPDATE OF title, description ON tasks
+FOR EACH ROW
+EXECUTE FUNCTION app_tasks_set_search_key();
+
+CREATE INDEX tasks_search_key_trgm_idx
+  ON tasks USING GIN (search_key gin_trgm_ops);
+
+CREATE TABLE "task_categories" (
+    "task_id" UUID NOT NULL,
+    "category_id" UUID NOT NULL,
+    "user_id" UUID NOT NULL,
+    "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "task_categories_pkey" PRIMARY KEY ("task_id", "category_id")
+);
+
+CREATE INDEX "task_categories_category_id_task_id_idx"
+  ON "task_categories"("category_id", "task_id");
+CREATE INDEX "task_categories_user_id_task_id_idx"
+  ON "task_categories"("user_id", "task_id");
+
+ALTER TABLE "task_categories" ADD CONSTRAINT "task_categories_task_id_user_id_fkey"
+  FOREIGN KEY ("task_id", "user_id") REFERENCES "tasks"("id", "user_id")
+  ON DELETE CASCADE ON UPDATE CASCADE;
+
+ALTER TABLE "task_categories" ADD CONSTRAINT "task_categories_category_id_user_id_fkey"
+  FOREIGN KEY ("category_id", "user_id") REFERENCES "categories"("id", "user_id")
+  ON DELETE CASCADE ON UPDATE CASCADE;
+```
+
+`app_canonicalize_text` already exists from Feature 02. The `pg_trgm` extension is an explicit dependency of the approved trigram option (main spec §3.3), not a new npm dependency. The migration is additive; it does not alter or drop Authentication or Category data.
+
+### 2.4 Constraint invariants
+
+| Invariant | Authority |
+|---|---|
+| `DONE` ⇔ `completed_at` non-null | DB CHECK + service transition logic |
+| Title not blank | DB CHECK + Zod |
+| Same-user category assignment | Two composite FKs |
+| Task deletion does not delete categories | FK direction: `task_categories → tasks` only |
+| Category deletion does not delete tasks | FK direction: `task_categories → categories` only |
+| `deleted_at` is Trash marker | Queries filter explicitly |
+| Search key is canonical | Trigger using shared function |
+
+### 2.5 Data integrity tests
+
+- Golden canonicalization parity remains in Feature 02 tests; Tasks reuses the same function.
+- DB rejects `status='DONE'` with null `completed_at`.
+- DB rejects `status='TODO'` with non-null `completed_at`.
+- Composite FK rejects a `task_categories` row whose `user_id` does not match the task or category owner.
+- Deleting a category removes its `task_categories` rows and leaves tasks.
+- Restore preserves assignments.
+
+---
+
+## 3. Backend Design
+
+### 3.1 Module and file structure
+
+```text
+taskflow-backend/
+├── prisma/
+│   ├── schema.prisma                         # modify: enums, Task, TaskCategory, relations
+│   └── migrations/
+│       └── 20261210090000_tasks/migration.sql
+├── src/
+│   ├── app.ts                                # modify: mount tasks router
+│   └── modules/tasks/
+│       ├── tasks.routes.ts
+│       ├── tasks.controller.ts
+│       ├── tasks.service.ts
+│       ├── tasks.repository.ts
+│       ├── tasks.schemas.ts
+│       ├── tasks.mappers.ts
+│       ├── tasks.types.ts
+│       └── task-dates.ts
+└── tests/
+    ├── unit/
+    │   ├── tasks-schemas.test.ts
+    │   └── task-dates.test.ts
+    └── tasks/
+        ├── tasks-create.test.ts
+        ├── tasks-list.test.ts
+        ├── tasks-detail-update.test.ts
+        ├── tasks-delete-trash.test.ts
+        └── tasks-ownership.test.ts
+```
+
+### 3.2 Configuration
+
+- No new environment variables.
+- Reuse `DATABASE_URL`, `TEST_DATABASE_URL`, `AUTH_ACCESS_TOKEN_SECRET`, and test setup.
+- PostgreSQL 13+ for `normalize()`; the trigram index requires `pg_trgm` available in the image.
+- Mount after Categories:
+
+```ts
+app.use("/api/v1", tasksRouter);
+```
+
+`tasksRouter` defines both `/tasks...` and `/trash/tasks...` paths.
+
+### 3.3 Error model
+
+| Condition | HTTP | Code |
+|---|---:|---|
+| Missing/invalid access token | 401 | `UNAUTHORIZED` |
+| Zod validation failure | 400 | `VALIDATION_ERROR` |
+| Task/category missing, foreign, trashed, or not restorable | 404 | `NOT_FOUND` |
+| Unexpected | 500 | `INTERNAL_SERVER_ERROR` |
+
+Business functions throw `HttpError` directly (existing pattern) with generic messages. Ownership failures never distinguish “missing” from “foreign”.
+
+### 3.4 Request validation
+
+`tasks.schemas.ts`:
+
+- `taskIdParamsSchema`: UUID.
+- `titleSchema`: raw forbidden-control check → trim → 1–200 code points → canonical visible character.
+- `descriptionSchema`: optional/nullable; trim; ≤5,000; line breaks allowed; controls/bidi overrides rejected; empty → null.
+- `dueDateSchema`: strict `YYYY-MM-DD` regex + real calendar round-trip; returns the original string.
+- `categoryIdsSchema`: array of UUIDs, max 100; duplicates removed by `Set`.
+- `statusSchema`, `prioritySchema`: enums.
+- `createTaskSchema`: title required; optional description/status/priority/dueDate/categoryIds. Unknown keys stripped.
+- `updateTaskSchema`: all writable fields optional; refine at least one present; `completedAt`, `userId`, `deletedAt`, timestamps absent.
+- `listTasksQuerySchema`: status/priority/categoryId/dueDate/dueFrom/dueTo/today/overdue/q/sort/page/pageSize with cross-field refinements.
+- `trashTasksQuerySchema`: page/pageSize.
+
+Boolean query parsing uses literal `"true"`/`"false"` (not `z.coerce.boolean`, which would treat `"false"` as true).
+
+### 3.5 Endpoint design
+
+#### 3.5.1 `GET /api/v1/tasks`
+
+Controller parses query and calls `listTasks(userId, query)`. Service:
+
+1. If `today`/`overdue`, load the user’s `timezone` (owned query).
+2. Compute user-local `YYYY-MM-DD` with `Intl.DateTimeFormat("en-CA", { timeZone })` and `formatToParts`.
+3. Build a Prisma `where` object with `userId`, `deletedAt: null`, and all filters.
+4. Map `sort` to `orderBy` plus `{ id: "desc" }`.
+5. Run `findMany` with `skip = (page - 1) * pageSize`, `take = pageSize` and a matching `count`.
+6. Map rows to `TaskDto` with embedded categories.
+
+Search: canonicalize `q`; empty trimmed input → no filter; canonical-empty → `id: { in: [] }` (empty page). Match `searchKey: { contains: escapeLike(canonical), mode: "insensitive" }`; the key is already lowercase, and `%`/`_` are escaped.
+
+Date filters use `new Date(`${value}T00:00:00.000Z`)` for Prisma `@db.Date` comparisons. No timezone conversion occurs for stored values.
+
+#### 3.5.2 `POST /api/v1/tasks`
+
+Service resolves `completedAt`:
+
+- `status === "DONE"` → `now`
+- otherwise → `null`
+
+Repository transaction:
+
+1. If `categoryIds.length > 0`, `tx.category.findMany({ where: { userId, id: { in } } })`.
+2. If the count is lower than the distinct requested count → return a sentinel that the service maps to `404 NOT_FOUND`.
+3. `tx.task.create` with `taskCategories: { create: ids.map(...) }`.
+4. Commit and return with category summaries.
+
+#### 3.5.3 `GET /api/v1/tasks/:taskId`
+
+Repository `findFirst({ where: { id, userId, deletedAt: null }, include: categories })`. Missing → `404`.
+
+#### 3.5.4 `PATCH /api/v1/tasks/:taskId`
+
+1. Load active owned task with assignments.
+2. If no supplied field differs → return current DTO (no `updatedAt` bump).
+3. Compute next status and `completedAt`:
+   - current not DONE + next DONE → `now`
+   - current DONE + next DONE → preserve
+   - next not DONE → `null`
+4. Transaction:
+   - Re-validate categories if provided.
+   - Update task fields with `updateMany({ where: { id, userId, deletedAt: null } })` to preserve ownership and active state.
+   - If `categoryIds` provided, `deleteMany` existing assignments then `createMany` new ones.
+   - Re-read task with categories.
+5. If the row disappeared (concurrent delete), map to `404`.
+
+Atomicity: category validation, task update, assignment delete, and assignment insert share one transaction. Any failure rolls back all of them.
+
+#### 3.5.5 `DELETE /api/v1/tasks/:taskId`
+
+`updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: now } })`; count 0 → `404`; success `204`. Assignments remain.
+
+#### 3.5.6 `GET /api/v1/trash/tasks`
+
+`where: { userId, deletedAt: { not: null } }`, `orderBy: [{ deletedAt: "desc" }, { id: "desc" }]`, page/pageSize, count. No search/filters.
+
+#### 3.5.7 `POST /api/v1/trash/tasks/:taskId/restore`
+
+`updateMany({ where: { id, userId, deletedAt: { not: null } }, data: { deletedAt: null } })`; count 0 → `404`; re-read and return `200`. `updatedAt` is Prisma-managed. Assignments are untouched.
+
+### 3.6 Repository responsibilities
+
+| Function | Scope |
+|---|---|
+| `findActiveTaskById(userId, id)` | Includes categories; active only. |
+| `findTrashedTaskById(userId, id)` | Trashed only. |
+| `listActiveTasks(userId, where, orderBy, skip, take)` | Page rows. |
+| `countActiveTasks(userId, where)` | Total. |
+| `listTrashedTasks(...)`, `countTrashedTasks(...)` | Trash. |
+| `findOwnedCategories(userId, ids)` | Same-user validation. |
+| `createTaskWithCategories(...)` | Transaction. |
+| `updateTaskWithCategories(...)` | Transaction. |
+| `softDeleteTask(userId, id)` | Active-only updateMany. |
+| `restoreTask(userId, id)` | Trashed-only updateMany. |
+| `findUserTimezone(userId)` | Today/overdue. |
+
+Every function takes `userId`; no repository function exposes an unscoped task query.
+
+### 3.7 Pagination
+
+- `page` starts at 1; `skip = (page - 1) * pageSize`.
+- `pageSize` default 20, max 100.
+- `total` from a matching count query.
+- Tie-breaker `id DESC` appended to every sort.
+- Page beyond the last returns `items: []` with the requested page and correct total.
+
+### 3.8 Date handling
+
+`task-dates.ts` exposes:
+
+- `isValidDateOnly(value)`: regex + `Date.UTC` round-trip; rejects `2026-02-30`.
+- `dateOnlyToUtcDate(value)`: `new Date(`${value}T00:00:00.000Z`)`.
+- `dateToDateOnly(date)`: reads UTC year/month/day and formats `YYYY-MM-DD`; never uses local getters.
+- `todayInTimeZone(timeZone)`: `Intl.DateTimeFormat("en-CA", { timeZone, year, month, day })` with `formatToParts` for a stable `YYYY-MM-DD`.
+- Invalid stored timezone falls back to `Asia/Tehran` (stored values are server-validated on registration, but the fallback prevents a 500).
+
+### 3.9 Security boundaries
+
+- `requireAuth` is the only source of `userId`.
+- Zod schemas omit `userId`, `completedAt`, `deletedAt`, `createdAt`, `updatedAt`, and `searchKey`.
+- Every Prisma `where` includes `userId`.
+- Category IDs are validated by an owned query before assignment.
+- Composite FKs backstop application validation.
+- LIKE metacharacters are escaped; search uses Prisma parameters.
+- Error responses never include SQL, stack traces, token material, raw search keys, or another user’s identifiers.
+- Category-filter values are UUID-validated.
+- No optimistic mutation path that could show unconfirmed data as authoritative.
+
+### 3.10 Logging
+
+- No info-level logging of titles, descriptions, search queries, token values, or request bodies.
+- Unexpected errors flow through the existing handler, which logs only at 5xx and returns a generic envelope.
+
+---
+
+## 4. Frontend Design
+
+### 4.1 Module and file structure
+
+```text
+taskflow-frontend/src/
+├── app/(app)/
+│   ├── tasks/index.tsx
+│   ├── tasks/new.tsx
+│   ├── tasks/[taskId].tsx
+│   └── tasks/trash.tsx
+├── features/tasks/
+│   ├── api/tasks-api.ts
+│   ├── components/
+│   │   ├── TaskRow.tsx
+│   │   ├── TaskForm.tsx
+│   │   ├── TaskFilters.tsx
+│   │   ├── TaskStatusBadge.tsx
+│   │   ├── CategoryMultiSelect.tsx
+│   │   ├── DueDateField.tsx
+│   │   ├── TasksEmptyState.tsx
+│   │   └── TasksErrorState.tsx
+│   ├── hooks/
+│   │   ├── useTasks.ts
+│   │   ├── useTask.ts
+│   │   ├── useTrashTasks.ts
+│   │   └── useCategoryOptions.ts
+│   ├── screens/
+│   │   ├── TasksScreen.tsx
+│   │   ├── TaskFormScreen.tsx
+│   │   └── TrashScreen.tsx
+│   ├── error-message.ts
+│   ├── jalali.ts
+│   ├── types.ts
+│   └── validation.ts
+├── features/auth/screens/HomeScreen.tsx       # modify: Tasks entry
+├── i18n/messages/en.ts                        # modify: task keys
+└── i18n/messages/fa.ts                        # modify: task keys
+```
+
+### 4.2 Screens and navigation
+
+| Route | Screen | Behavior |
+|---|---|---|
+| `/(app)/tasks` | List | Search, status/priority filters, today/overdue toggles, sort cycle, pagination, add, Trash link. |
+| `/(app)/tasks/new` | Create form | Title, description, status, priority, due date, categories. |
+| `/(app)/tasks/[taskId]` | Edit form | Loads active task, saves changed fields, delete confirmation. |
+| `/(app)/tasks/trash` | Trash | Trashed rows, deleted date, restore action, pagination. |
+
+Home adds a Tasks card above the Categories card. Both use the existing card pattern.
+
+### 4.3 Data and state architecture
+
+- Hooks own network state; screens own only form/search UI state.
+- `useTasks`: items, status (`idle|loading|refreshing|success|error`), error, page, total, query/filters, `refresh`, `loadMore`, `setFilters`, `removeLocal`.
+- Request IDs and `AbortController` guard against stale responses; `loadMore` is blocked while a refresh is in flight.
+- `useTask`: active detail with loading/error/reload and abort on unmount.
+- `useTrashTasks`: same pattern with restore mutation.
+- `useCategoryOptions`: loads up to 100 owned categories for the form; exposes retry without blocking title entry.
+- No optimistic mutations; success triggers refetch or local removal after confirmed `204`.
+
+### 4.4 API module
+
+`createTasksApi(requestWithAuth)`:
+
+- `list(params, signal)` → `GET /api/v1/tasks?…`
+- `get(id, signal)` → `GET /api/v1/tasks/:id`
+- `create(input)` → `POST /api/v1/tasks`
+- `update(id, input)` → `PATCH /api/v1/tasks/:id`
+- `remove(id)` → `DELETE /api/v1/tasks/:id`
+- `listTrash(params, signal)` → `GET /api/v1/trash/tasks?…`
+- `restore(id)` → `POST /api/v1/trash/tasks/:id/restore`
+
+Query construction uses `URLSearchParams`; undefined values are omitted. Types mirror the documented DTO exactly.
+
+### 4.5 List, search, filters, sort, and pagination
+
+- Search is debounced 300 ms; clearing search refreshes immediately.
+- Status chips: All, To do, In progress, Done.
+- Priority chips: Any, Low, Medium, High, Urgent.
+- Toggles: Today, Overdue (mutually exclusive in the UI).
+- Sort cycles through default → due date → priority → newest; displayed as an accessible button.
+- `FlatList` with `onEndReached`, footer spinner, and a next-page retry.
+- `RefreshControl` for pull-to-refresh.
+- Row shows title, status badge, priority label, Jalali due date (with overdue emphasis), and up to two category chips. Status uses text, not color alone.
+
+### 4.6 Create/edit form
+
+- Title uses `FormField` with 1–200 counter and field error.
+- Description uses a multiline input with 5,000 limit and helper.
+- Status and priority use accessible segmented `Pressable` groups (`radiogroup`/`radio`).
+- Due date uses a `TextInput` with `YYYY-MM-DD` placeholder, an inline Jalali preview, and a clear control. Invalid input shows a field error before submit.
+- Categories use an accessible multi-select of owned categories with checkmark state, loading/error/retry from `useCategoryOptions`.
+- Submit is disabled while pending; a `submitting` guard prevents duplicate requests.
+- Edit mode sends only changed fields; `categoryIds` is always the full selected set when changed.
+- Delete uses `ConfirmDialog` with Trash/restore copy and pending state.
+
+### 4.7 Delete and Trash
+
+- Delete confirmation copy: the task moves to Trash and can be restored; category assignments are preserved.
+- After `204`, the edit screen returns to the list and the list refetches.
+- Trash rows show title, deleted date (Jalali), and a Restore button with pending state.
+- Restore success removes the row locally and surfaces success copy.
+- Trash supports pull-to-refresh, pagination, empty, error+retry, and loading states.
+
+### 4.8 Loading, error, empty, and success states
+
+| State | Presentation |
+|---|---|
+| Initial loading | Centered spinner + localized label. |
+| Empty | Explanation + create action (or restore hint in Trash). |
+| No filter results | Explanation + clear-filters action. |
+| Initial error | Error state + retry. |
+| Refresh error with rows | Rows remain; non-blocking footer/notice. |
+| Load-more pending | Footer spinner. |
+| Load-more error | Footer copy + retry. |
+| Submit pending | Button spinner/pending label; inputs disabled. |
+| Field error | Localized inline error with alert/live region. |
+| Success | Navigation back/refresh; optional localized confirmation. |
+
+### 4.9 Persian RTL and English support
+
+- Default locale remains `fa`; `isRtl` drives `rowDirectionStyle`, `textDirectionStyle`, and `inputDirectionStyle`.
+- Chevrons mirror; date/status text uses bidirectional text styles.
+- Jalali formatting is locale-independent for `fa`; English still displays Jalali per the locked decision, with the Gregorian value available in the form.
+- All new strings are added to both `en.ts` and `fa.ts`; `MessageKey` stays exhaustive.
+
+### 4.10 Accessibility
+
+- Interactive rows use `accessibilityRole="button"` with clear labels/hints.
+- Status/priority groups use radio semantics and `accessibilityState`.
+- Errors use `accessibilityRole="alert"` and `accessibilityLiveRegion="polite"`.
+- All touch targets are at least 44×44 through `layout.minTouchTarget`.
+- Status is conveyed by text labels; category color is never the only identifier.
+- Decorative glyphs are hidden from assistive technology.
+- Loading spinners have labels.
+
+### 4.11 Design system and visual rules
+
+- Reuses teal/warm-accent tokens, surface cards, 12–24 px radii, and spacing scale.
+- Priority uses text + optional restrained accent, not color alone.
+- Overdue uses error copy plus icon/text; no flashing or motion.
+- Rows are memoized with stable callbacks to keep list scrolling smooth.
+- Safe-area insets are applied to screens; forms use `KeyboardAvoidingView` + `ScrollView`.
+
+### 4.12 Skills inspected and applied
+
+| Skill | Applied guidance |
+|---|---|
+| `tdd` | Behavior-first test slices; RED/GREEN/REFACTOR; tests added to real npm scripts; ownership/error/edge cases tested. |
+| `security-best-practices` | Server-side authorization, ownership in every query, same-user validation, no mass assignment, input validation, no secrets in logs/errors, composite DB FKs, LIKE escaping. |
+| `vercel-react-native-skills` | Virtualized `FlatList` (no new list dependency), memoized rows, stable callbacks, `Pressable`, safe-area-aware screens, minimal state, text inside `Text`, style tokens. |
+| `ui-ux-pro-max` | Teal productivity palette, clear hierarchy, 44 px targets, visible focus/pressed states, explicit empty/error/loading states, accessible labels and non-color status cues, RTL mirroring. |
+
+**Conflict resolution:** The RN skill prefers `LegendList`/`FlashList`; the project forbids new dependencies, so `FlatList` is the virtualized compromise. The skill also recommends React Compiler-aware memoization; the project has not enabled React Compiler, so explicit `memo`/`useCallback` are used.
+
+### 4.13 Web behavior
+
+- The same screens run on web via Expo export.
+- `KeyboardAvoidingView` uses platform-appropriate behavior; web export is part of validation.
+- Date input uses plain text to avoid platform-specific picker behavior.
+- No browser-only API is used.
+
+---
+
+## 5. TDD Implementation Plan
+
+Each slice followed RED → GREEN → REFACTOR. Tests were written against intended behavior before or alongside implementation and then run through the real npm scripts. No existing test was weakened.
+
+### Slice 1 — Date and schema units (RED → GREEN)
+
+- `tests/unit/task-dates.test.ts`: valid/invalid date-only values, leap years, UTC round-trip, timezone today.
+- `tests/unit/tasks-schemas.test.ts`: title/description limits, control characters, due-date rejection, categoryIds dedupe/max, list cross-field rules, unknown-field stripping, no `completedAt` write.
+- Implement `task-dates.ts` and `tasks.schemas.ts` until green.
+
+### Slice 2 — Create and category assignment
+
+- `tests/tasks/tasks-create.test.ts`: auth, defaults, DONE completion, invalid title, unknown field ignored, category round-trip, foreign category 404, atomic rollback, cross-user isolation.
+- Implement repository/service/controller/routes and migration.
+- Refactor mapping and error helpers.
+
+### Slice 3 — List, search, filter, sort, pagination
+
+- `tests/tasks/tasks-list.test.ts`: active-only, default order, page/total, status/priority/category filters, due-date/range, today/overdue timezone, canonical search, literal wildcards, sort tokens, validation errors.
+- Implement service query builder, timezone helper, search predicate, pagination.
+- Refactor query construction into small pure helpers where useful.
+
+### Slice 4 — Detail, update, completion, assignments
+
+- `tests/tasks/tasks-detail-update.test.ts`: active-only detail, partial update, completion transitions, clear description/due date, category replacement/clear/dedupe, empty PATCH, no-op, foreign/trashed 404.
+- Implement update transaction and completion logic.
+
+### Slice 5 — Delete, Trash, restore, ownership
+
+- `tests/tasks/tasks-delete-trash.test.ts`: soft delete, hidden from active, assignments preserved, Trash order/pagination, restore, double delete/restore 404.
+- `tests/tasks/tasks-ownership.test.ts`: every endpoint cross-user 404/no leakage; category deletion preserves tasks.
+- Implement delete/trash/restore and helpers.
+
+### Slice 6 — Frontend API, hooks, Jalali
+
+- `__tests__/tasks/tasks-api.test.ts`: URL/verbs/body/errors.
+- `__tests__/tasks/jalali.test.ts`: known Gregorian↔Jalali pairs, leap behavior, invalid input.
+- `__tests__/tasks/tasks-list.test.tsx`: loading, populated, empty, no-results, error/retry, search/filter/sort, pagination, stale cancellation, RTL.
+- `__tests__/tasks/task-form.test.tsx`: create/edit, validation, submit guard, category selection, due date, server error, delete confirm.
+- `__tests__/tasks/task-trash.test.tsx`: Trash loading/list/restore/empty/error.
+- Implement hooks/screens/components and i18n.
+
+### Slice 7 — Integration hardening and full validation
+
+- Cross-check Home navigation.
+- Run backend lint/typecheck/build/full tests, frontend lint/typecheck/tests/web export, Prisma validate/migrate status/drift.
+- Re-run Feature 01/02 regression tests.
+- Self-review for security, ownership, RTL, accessibility, and stale state.
+
+### Slice order summary
+
+| Slice | Deliverable | Depends on |
+|---|---|---|
+| 1 | Date/schema units | Feature 02 canonicalizer |
+| 2 | Create + assignments | Schema/migration |
+| 3 | List/filter/sort/search | Create/query plumbing |
+| 4 | Detail/update/completion | Create |
+| 5 | Delete/Trash/restore/ownership | Update |
+| 6 | Frontend API/hooks/UI | Backend contract |
+| 7 | Full validation/regression | All |
+
+---
+
+## 6. Security and Testing
+
+### 6.1 Test layers
+
+| Layer | Purpose |
+|---|---|
+| Unit | Date parsing, schemas, sort/filter helpers, Jalali conversion. |
+| DB integration | Constraints, composite FKs, trigger, cascade behavior. |
+| API integration | Auth, validation, ownership, CRUD, Trash, pagination, search, completion. |
+| Frontend component/integration | States, forms, navigation calls, API wiring, RTL/accessibility. |
+
+### 6.2 Backend unit tests
+
+- `task-dates`: invalid calendar dates, leap year, DATE-only round-trip, timezone today.
+- `tasks-schemas`: title/description, due date, categoryIds, list query refinements, update emptiness, unknown-field stripping, `completedAt` exclusion.
+
+### 6.3 Database/API tests
+
+- Unauthorized endpoints.
+- Cross-user read/update/delete/restore/category assignment.
+- CHECK invariant (via API and direct DB where practical).
+- Composite FK rejection.
+- Category deletion leaves tasks.
+- Search canonical variants and literal `%`/`_`.
+- today/overdue with non-default user timezone.
+- Pagination boundaries.
+
+### 6.4 Frontend tests
+
+- API path/query/verb/body/error parsing.
+- List loading → success, empty, no-results, error+retry, pagination, search debounce, filter/sort calls, stale request handling.
+- Form validation, submit guard, edit diffing, category selection, due date preview, delete confirm, server errors.
+- Trash list/restore/empty/error.
+- RTL row direction and accessible labels.
+- Jalali formatting.
+
+### 6.5 Test data and isolation
+
+- `tests/helpers/test-db.ts` truncates `task_categories, tasks, categories, refresh_tokens, user_sessions, users` in FK-safe order.
+- New `tasks-fixtures.ts` creates owned tasks/categories and auth headers.
+- Frontend tests mock the API module and `useAuth` per existing Category patterns; no real network calls.
+
+### 6.6 Security-specific acceptance criteria
+
+- No endpoint accepts `userId` or `completedAt`.
+- All ownership failures are `404`.
+- Category IDs are validated against the owner before use.
+- Composite FKs are exercised by a direct DB test.
+- Search input cannot inject SQL/wildcards.
+- Errors do not leak internals.
+- Refresh/session behavior is inherited unchanged from Authentication.
+
+---
+
+## 7. Validation and Readiness
+
+### 7.1 Files created or modified
+
+**Backend**
+
+- `prisma/schema.prisma` (modified)
+- `prisma/migrations/20261210090000_tasks/migration.sql` (new)
+- `src/app.ts` (modified)
+- `src/modules/tasks/*` (new)
+- `tests/helpers/test-db.ts` (modified truncate)
+- `tests/helpers/tasks-fixtures.ts` (new)
+- `tests/unit/task-dates.test.ts`, `tests/unit/tasks-schemas.test.ts` (new)
+- `tests/tasks/*.test.ts` (new)
+
+**Frontend**
+
+- `src/features/tasks/*` (new)
+- `src/app/(app)/tasks/*` (new)
+- `src/features/auth/screens/HomeScreen.tsx` (modified)
+- `src/i18n/messages/en.ts`, `fa.ts` (modified)
+- `__tests__/tasks/*` (new)
+
+**Docs**
+
+- `docs/features/03-tasks/specification.md`, `product-decisions.md`, `technical-design.md`.
+
+### 7.2 Commands
+
+```bash
+# Backend
+cd taskflow-backend
+npm run prisma:validate
+npx prisma migrate status
+npm run lint
+npm run typecheck
+npm run build
+npm test
+
+# Frontend
+cd taskflow-frontend
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+Schema drift check (after applying migrations). Prisma 7 requires the shadow
+database to be declared in the Prisma config, so use a temporary config that
+points `shadowDatabaseUrl` at a disposable database:
+
+```bash
+cd taskflow-backend
+cat > prisma.drift.config.ts <<'EOF'
+import "dotenv/config";
+import { defineConfig, env } from "prisma/config";
+export default defineConfig({
+  schema: "prisma/schema.prisma",
+  migrations: { path: "prisma/migrations" },
+  datasource: {
+    url: env("DATABASE_URL"),
+    shadowDatabaseUrl: env("DRIFT_SHADOW_DATABASE_URL"),
+  },
+});
+EOF
+docker exec taskflow-postgres psql -U taskflow -d postgres -c 'CREATE DATABASE taskflow_shadow;'
+DRIFT_SHADOW_DATABASE_URL="postgresql://taskflow:taskflow_dev_password@localhost:5433/taskflow_shadow?schema=public" \
+  npx prisma migrate diff \
+  --config prisma.drift.config.ts \
+  --from-migrations=prisma/migrations \
+  --to-schema=prisma/schema.prisma \
+  --exit-code
+rm prisma.drift.config.ts
+docker exec taskflow-postgres psql -U taskflow -d postgres -c 'DROP DATABASE taskflow_shadow;'
+```
+
+Result: `No difference detected.` The trigram index is declared in the Prisma
+schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
+"tasks_search_key_trgm_idx")`, so the raw SQL index and the Prisma schema agree.
+
+### 7.3 Known limits / follow-ups
+
+- Product Owner approval is pending for all `OQ-TASK-*` provisional choices.
+- Physical Android/iOS device verification was not performed; automated tests and web export are the evidence.
+- `pg_trgm` must be available in deployment images.
+- Page-based pagination may need revisiting at scale.
+- Jalali input is a Gregorian ISO text field with Jalali preview, not a full Jalali picker.
+- Quick completion toggle and completion timestamps are not implemented.
+
+### 7.4 Out-of-scope items (do not implement here)
+
+Dashboard, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, rate limiting, category/auth redesign, new dependencies, commits.
+
+---
+
+## 8. Traceability and Change Control
+
+| Approved source | Implementation |
+|---|---|
+| §1.6 `tasks` schema | Prisma `Task`, migration table/CHECK/indexes |
+| §1.7 `task_categories` | Prisma `TaskCategory`, composite FKs, cascade tests |
+| §2.4 endpoints/response | `tasks.routes.ts`, controller, DTO |
+| §2.7 errors | `HttpError` + global handler |
+| §3 canonicalization | `search_key` trigger + canonical query |
+| §4.1 status/priority/date/Trash | Service transitions, sort map, date helper, soft delete/restore |
+| §4.2 category deletion rule | Composite FKs + category-deletion regression test |
+| §5 Dashboard consumed semantics | today/overdue pending-only filter |
+
+Changes to endpoint paths, statuses, fields, error codes, date semantics, or Trash behavior require Product Owner approval and a main-specification update first. Engineering-only changes that preserve the contract may update this document.
