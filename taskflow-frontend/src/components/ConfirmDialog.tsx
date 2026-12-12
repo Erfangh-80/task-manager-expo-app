@@ -1,0 +1,196 @@
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+
+import { rowDirectionStyle, textDirectionStyle, useI18n } from "../i18n";
+import {
+  colors,
+  layout,
+  radii,
+  shadows,
+  spacing,
+  typography,
+} from "../theme/tokens";
+
+interface ConfirmDialogProps {
+  visible: boolean;
+  title: string;
+  body: string;
+  cancelLabel: string;
+  confirmLabel: string;
+  pendingLabel?: string;
+  pending?: boolean;
+  error?: string | null;
+  onCancel(): void;
+  onConfirm(): void;
+  testID?: string;
+}
+
+export function ConfirmDialog({
+  visible,
+  title,
+  body,
+  cancelLabel,
+  confirmLabel,
+  pendingLabel,
+  pending = false,
+  error,
+  onCancel,
+  onConfirm,
+  testID = "confirm-dialog",
+}: ConfirmDialogProps) {
+  const { isRtl } = useI18n();
+
+  return (
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={onCancel}
+    >
+      <View style={styles.overlay}>
+        <View
+          testID={testID}
+          accessibilityViewIsModal
+          style={styles.card}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, textDirectionStyle(isRtl)]}
+          >
+            {title}
+          </Text>
+          <Text style={[styles.body, textDirectionStyle(isRtl)]}>{body}</Text>
+
+          {error ? (
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              style={[styles.error, textDirectionStyle(isRtl)]}
+            >
+              {error}
+            </Text>
+          ) : null}
+
+          <View style={[styles.actions, rowDirectionStyle(isRtl)]}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={cancelLabel}
+              accessibilityState={{ disabled: pending }}
+              testID={`${testID}-cancel`}
+              disabled={pending}
+              onPress={onCancel}
+              style={({ pressed }) => [
+                styles.button,
+                styles.cancelButton,
+                pending && styles.disabled,
+                pressed && !pending && styles.pressed,
+              ]}
+            >
+              <Text style={styles.cancelLabel}>{cancelLabel}</Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={pending ? pendingLabel ?? confirmLabel : confirmLabel}
+              accessibilityState={{ disabled: pending, busy: pending }}
+              testID={`${testID}-confirm`}
+              disabled={pending}
+              onPress={onConfirm}
+              style={({ pressed }) => [
+                styles.button,
+                styles.confirmButton,
+                pending && styles.disabled,
+                pressed && !pending && styles.pressed,
+              ]}
+            >
+              {pending ? (
+                <ActivityIndicator size="small" color={colors.onPrimary} />
+              ) : null}
+              <Text style={styles.confirmLabel}>
+                {pending ? pendingLabel ?? confirmLabel : confirmLabel}
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.xl,
+    backgroundColor: "rgba(15, 23, 42, 0.45)",
+  },
+  card: {
+    width: "100%",
+    maxWidth: 400,
+    gap: spacing.lg,
+    padding: spacing.xxl,
+    backgroundColor: colors.surface,
+    borderRadius: radii.xxl,
+    borderCurve: "continuous",
+    boxShadow: shadows.card,
+  },
+  title: {
+    ...typography.title,
+    fontSize: 22,
+    lineHeight: 30,
+    color: colors.foreground,
+  },
+  body: {
+    ...typography.body,
+    color: colors.foregroundMuted,
+  },
+  error: {
+    ...typography.small,
+    color: colors.error,
+  },
+  actions: {
+    gap: spacing.md,
+  },
+  button: {
+    minHeight: layout.minTouchTarget,
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderRadius: radii.md,
+    borderCurve: "continuous",
+  },
+  cancelButton: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+  },
+  confirmButton: {
+    backgroundColor: colors.error,
+    borderColor: colors.error,
+  },
+  disabled: {
+    opacity: 0.6,
+  },
+  pressed: {
+    opacity: 0.88,
+  },
+  cancelLabel: {
+    ...typography.button,
+    color: colors.foreground,
+  },
+  confirmLabel: {
+    ...typography.button,
+    color: colors.onPrimary,
+  },
+});

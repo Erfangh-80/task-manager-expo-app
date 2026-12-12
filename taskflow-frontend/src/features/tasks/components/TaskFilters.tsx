@@ -1,0 +1,322 @@
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+import type { MessageKey } from "../../../i18n";
+import {
+  inputDirectionStyle,
+  rowDirectionStyle,
+  textDirectionStyle,
+  useI18n,
+} from "../../../i18n";
+import {
+  colors,
+  layout,
+  radii,
+  spacing,
+  typography,
+} from "../../../theme/tokens";
+import { SubmitButton } from "../../auth/components/SubmitButton";
+import type { TaskPriority, TaskSort, TaskStatus } from "../types";
+
+const STATUS_OPTIONS: { value: TaskStatus | null; key: MessageKey }[] = [
+  { value: null, key: "tasks.status.all" },
+  { value: "TODO", key: "tasks.status.todo" },
+  { value: "IN_PROGRESS", key: "tasks.status.inProgress" },
+  { value: "DONE", key: "tasks.status.done" },
+];
+
+const PRIORITY_OPTIONS: { value: TaskPriority | null; key: MessageKey }[] = [
+    { value: null, key: "tasks.priority.any" },
+    { value: "LOW", key: "tasks.priority.low" },
+    { value: "MEDIUM", key: "tasks.priority.medium" },
+    { value: "HIGH", key: "tasks.priority.high" },
+    { value: "URGENT", key: "tasks.priority.urgent" },
+  ];
+
+interface ChipProps {
+  label: string;
+  selected: boolean;
+  onPress(): void;
+  testID: string;
+}
+
+function Chip({ label, selected, onPress, testID }: ChipProps) {
+  const { isRtl } = useI18n();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      testID={testID}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipSelected,
+        pressed && styles.chipPressed,
+      ]}
+    >
+      <Text
+        style={[
+          styles.chipLabel,
+          textDirectionStyle(isRtl),
+          selected && styles.chipLabelSelected,
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+interface TaskFiltersProps {
+  searchText: string;
+  onSearchChange(value: string): void;
+  onSearchClear(): void;
+  status: TaskStatus | null;
+  onStatusChange(value: TaskStatus | null): void;
+  priority: TaskPriority | null;
+  onPriorityChange(value: TaskPriority | null): void;
+  today: boolean;
+  overdue: boolean;
+  onTodayToggle(): void;
+  onOverdueToggle(): void;
+  sort: TaskSort;
+  onSortCycle(): void;
+  onClearAll(): void;
+  testID?: string;
+}
+
+export function TaskFilters({
+  searchText,
+  onSearchChange,
+  onSearchClear,
+  status,
+  onStatusChange,
+  priority,
+  onPriorityChange,
+  today,
+  overdue,
+  onTodayToggle,
+  onOverdueToggle,
+  sort,
+  onSortCycle,
+  onClearAll,
+  testID = "tasks-filters",
+}: TaskFiltersProps) {
+  const { t, isRtl } = useI18n();
+  const sortLabel =
+    sort === "dueDate" || sort === "-dueDate"
+      ? t("tasks.sort.dueDate")
+      : sort === "priority" || sort === "-priority"
+        ? t("tasks.sort.priority")
+        : sort === "createdAt" || sort === "-createdAt"
+          ? t("tasks.sort.createdAt")
+          : sort === "title" || sort === "-title"
+            ? t("tasks.sort.title")
+            : t("tasks.sort.default");
+
+  return (
+    <View testID={testID} style={styles.container}>
+      <View style={[styles.searchShell, rowDirectionStyle(isRtl)]}>
+        <TextInput
+          testID="tasks-search"
+          value={searchText}
+          onChangeText={onSearchChange}
+          placeholder={t("tasks.searchPlaceholder")}
+          placeholderTextColor={colors.foregroundSubtle}
+          selectionColor={colors.primary}
+          accessibilityLabel={t("tasks.searchLabel")}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          returnKeyType="search"
+          style={[styles.searchInput, inputDirectionStyle(isRtl)]}
+        />
+        {searchText ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("tasks.searchClear")}
+            testID="tasks-search-clear"
+            hitSlop={8}
+            onPress={onSearchClear}
+            style={({ pressed }) => [
+              styles.clearButton,
+              pressed && styles.chipPressed,
+            ]}
+          >
+            <Text style={styles.clearLabel}>×</Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      <View style={styles.group}>
+        <Text style={[styles.groupLabel, textDirectionStyle(isRtl)]}>
+          {t("tasks.statusLabel")}
+        </Text>
+        <View style={[styles.chipRow, rowDirectionStyle(isRtl)]}>
+          {STATUS_OPTIONS.map((option) => (
+            <Chip
+              key={option.key}
+              label={t(option.key)}
+              selected={status === option.value}
+              onPress={() => onStatusChange(option.value)}
+              testID={`tasks-status-${option.value ?? "all"}`}
+            />
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.group}>
+        <Text style={[styles.groupLabel, textDirectionStyle(isRtl)]}>
+          {t("tasks.priorityLabel")}
+        </Text>
+        <View style={[styles.chipRow, rowDirectionStyle(isRtl)]}>
+          {PRIORITY_OPTIONS.map((option) => (
+            <Chip
+              key={option.key}
+              label={t(option.key)}
+              selected={priority === option.value}
+              onPress={() => onPriorityChange(option.value)}
+              testID={`tasks-priority-${option.value ?? "any"}`}
+            />
+          ))}
+        </View>
+      </View>
+
+      <View style={[styles.actionRow, rowDirectionStyle(isRtl)]}>
+        <Chip
+          label={t("tasks.filters.today")}
+          selected={today}
+          onPress={onTodayToggle}
+          testID="tasks-filter-today"
+        />
+        <Chip
+          label={t("tasks.filters.overdue")}
+          selected={overdue}
+          onPress={onOverdueToggle}
+          testID="tasks-filter-overdue"
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("tasks.sortLabel", { label: sortLabel })}
+          testID="tasks-sort"
+          onPress={onSortCycle}
+          style={({ pressed }) => [
+            styles.sortButton,
+            pressed && styles.chipPressed,
+          ]}
+        >
+          <Text style={[styles.sortLabel, textDirectionStyle(isRtl)]}>
+            {t("tasks.sortLabel", { label: sortLabel })}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.clearAll}>
+        <SubmitButton
+          label={t("tasks.filters.clearAll")}
+          onPress={onClearAll}
+          variant="secondary"
+          testID="tasks-clear-filters"
+        />
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    gap: spacing.md,
+  },
+  searchShell: {
+    minHeight: 52,
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+    borderCurve: "continuous",
+  },
+  searchInput: {
+    ...typography.input,
+    flex: 1,
+    minHeight: layout.minTouchTarget,
+    paddingVertical: spacing.md,
+    color: colors.foreground,
+    outlineWidth: 0,
+  },
+  clearButton: {
+    minWidth: layout.minTouchTarget,
+    minHeight: layout.minTouchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: radii.sm,
+  },
+  clearLabel: {
+    fontSize: 24,
+    lineHeight: 28,
+    color: colors.foregroundMuted,
+  },
+  group: {
+    gap: spacing.xs,
+  },
+  groupLabel: {
+    ...typography.label,
+    color: colors.foreground,
+  },
+  chipRow: {
+    flexWrap: "wrap",
+    gap: spacing.xs,
+  },
+  actionRow: {
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: spacing.xs,
+  },
+  chip: {
+    minHeight: layout.minTouchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primarySoft,
+  },
+  chipPressed: {
+    opacity: 0.8,
+  },
+  chipLabel: {
+    ...typography.small,
+    fontWeight: "600",
+    color: colors.foreground,
+  },
+  chipLabelSelected: {
+    color: colors.primary,
+  },
+  sortButton: {
+    minHeight: layout.minTouchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryMuted,
+    backgroundColor: colors.surfaceMuted,
+  },
+  sortLabel: {
+    ...typography.small,
+    fontWeight: "700",
+    color: colors.primary,
+  },
+  clearAll: {
+    alignSelf: "flex-start",
+    minWidth: 180,
+  },
+});

@@ -1,0 +1,221 @@
+import request from "supertest";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+
+import { createApp } from "../../src/app";
+import { createTestCategory } from "../helpers/category-fixtures";
+import {
+  closeDatabase,
+  createTestUser,
+  prisma,
+  resetDatabase,
+} from "../helpers/test-db";
+import { authHeaderFor, createTestTask } from "../helpers/tasks-fixtures";
+
+const app = createApp();
+
+function deleteTask(userId: string, taskId: string) {
+  return request(app)
+    .delete(`/api/v1/tasks/${taskId}`)
+    .set("Authorization", authHeaderFor(userId));
+}
+
+function listTrash(userId: string, query: Record<string, string> = {}) {
+  return request(app)
+    .get("/api/v1/trash/tasks")
+    .query(query)
+    .set("Authorization", authHeaderFor(userId));
+}
+
+function restore(userId: string, taskId: string) {
+  return request(app)
+    .post(`/api/v1/trash/tasks/${taskId}/restore`)
+    .set("Authorization", authHeaderFor(userId));
+}
+
+beforeEach(async () => {
+  await resetDatabase();
+});
+
+afterAll(async () => {
+  await closeDatabase();
+});
+
+describe("DELETE /api/v1/tasks/:taskId", () => {
+  it("soft-deletes an active owned task and preserves assignments", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Work" });
+    const task = await createTestTask({
+      userId: user.id,
+      title: "Trash me",
+      categoryIds: [category.id],
+    });
+
+    const response = await deleteTask(user.id, task.id);
+
+    expect(response.status).toBe(204);
+    expect(response.body).toEqual({});
+
+    const stored = await prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    });
+    expect(stored.deletedAt).not.toBeNull();
+    expect(
+      await prisma.taskCategory.count({ where: { taskId: task.id } }),
+    ).toBe(1);
+
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/tasks/${task.id}`)
+          .set("Authorization", authHeaderFor(user.id))
+      ).status,
+    ).toBe(404);
+    expect((await listTrash(user.id)).body.items[0].id).toBe(task.id);
+  });
+
+  it("returns 404 for a second delete", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const task = await createTestTask({ userId: user.id });
+
+    expect((await deleteTask(user.id, task.id)).status).toBe(204);
+    expect((await deleteTask(user.id, task.id)).status).toBe(404);
+  });
+
+  it("returns 404 for a foreign or missing task", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const other = await createTestUser({ email: "other@example.com" });
+    const foreign = await createTestTask({ userId: other.id });
+
+    expect((await deleteTask(user.id, foreign.id)).status).toBe(404);
+    expect(
+      (await deleteTask(user.id, "11111111-1111-4111-8111-111111111111"))
+        .status,
+    ).toBe(404);
+  });
+});
+
+describe("GET /api/v1/trash/tasks", () => {
+  it("lists only trashed owned tasks in deletedAt DESC order with pagination", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const other = await createTestUser({ email: "other@example.com" });
+    const older = await createTestTask({
+      userId: user.id,
+      title: "Older",
+      deletedAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+    const newer = await createTestTask({
+      userId: user.id,
+      title: "Newer",
+      deletedAt: new Date("2026-12-02T10:00:00.000Z"),
+    });
+    await createTestTask({ userId: user.id, title: "Active" });
+    await createTestTask({
+      userId: other.id,
+      title: "Foreign",
+      deletedAt: new Date("2026-12-03T10:00:00.000Z"),
+    });
+
+    const all = await listTrash(user.id);
+    const page = await listTrash(user.id, { page: "2", pageSize: "1" });
+
+    expect(all.status).toBe(200);
+    expect(all.body.total).toBe(2);
+    expect(all.body.items.map((item: { id: string }) => item.id)).toEqual([
+      newer.id,
+      older.id,
+    ]);
+    expect(page.body).toMatchObject({ page: 2, pageSize: 1, total: 2 });
+    expect(page.body.items[0].id).toBe(older.id);
+  });
+
+  it("ignores active-only filters", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const task = await createTestTask({
+      userId: user.id,
+      deletedAt: new Date(),
+    });
+
+    const response = await listTrash(user.id, {
+      q: "ignored",
+      status: "DONE",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.items.map((item: { id: string }) => item.id)).toEqual([
+      task.id,
+    ]);
+  });
+
+  it("requires authentication", async () => {
+    expect((await request(app).get("/api/v1/trash/tasks")).status).toBe(401);
+  });
+});
+
+describe("POST /api/v1/trash/tasks/:taskId/restore", () => {
+  it("restores a trashed task and preserves assignments", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Work" });
+    const task = await createTestTask({
+      userId: user.id,
+      title: "Restore me",
+      categoryIds: [category.id],
+      deletedAt: new Date("2026-12-01T10:00:00.000Z"),
+      updatedAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+
+    const response = await restore(user.id, task.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body.deletedAt).toBeNull();
+    expect(response.body.categoryIds).toEqual([category.id]);
+    expect(response.body.updatedAt).not.toBe("2026-12-01T10:00:00.000Z");
+
+    const stored = await prisma.task.findUniqueOrThrow({
+      where: { id: task.id },
+    });
+    expect(stored.deletedAt).toBeNull();
+    expect(
+      await prisma.taskCategory.count({ where: { taskId: task.id } }),
+    ).toBe(1);
+    expect((await listTrash(user.id)).body.total).toBe(0);
+  });
+
+  it("returns 404 for an active, foreign, or missing task", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const other = await createTestUser({ email: "other@example.com" });
+    const active = await createTestTask({ userId: user.id });
+    const foreign = await createTestTask({
+      userId: other.id,
+      deletedAt: new Date(),
+    });
+
+    expect((await restore(user.id, active.id)).status).toBe(404);
+    expect((await restore(user.id, foreign.id)).status).toBe(404);
+    expect(
+      (await restore(user.id, "11111111-1111-4111-8111-111111111111")).status,
+    ).toBe(404);
+  });
+
+  it("preserves the task when a category is deleted while trashed", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({
+      userId: user.id,
+      name: "Temporary",
+    });
+    const task = await createTestTask({
+      userId: user.id,
+      categoryIds: [category.id],
+      deletedAt: new Date(),
+    });
+
+    await request(app)
+      .delete(`/api/v1/categories/${category.id}`)
+      .set("Authorization", authHeaderFor(user.id));
+
+    const response = await restore(user.id, task.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body.categoryIds).toEqual([]);
+    expect(await prisma.task.count({ where: { id: task.id } })).toBe(1);
+  });
+});

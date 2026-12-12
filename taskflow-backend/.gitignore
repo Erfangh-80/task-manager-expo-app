@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+*.tsbuildinfo
+
+# Prisma generated client
+src/generated/
+
+# Environment files (examples are committed)
+.env
+.env.*
+!.env.example
+
+# Logs and OS files
+*.log
+.DS_Store
