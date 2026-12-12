@@ -1,0 +1,47 @@
+import type { MessageKey } from "../../i18n";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function hasControlCharacters(value: string): boolean {
+  return Array.from(value).some((character) => {
+    const code = character.codePointAt(0) ?? 0;
+    return code <= 0x1f || code === 0x7f;
+  });
+}
+
+export function validateEmail(value: string): MessageKey | null {
+  const trimmed = value.trim();
+
+  if (!trimmed) {
+    return "auth.errors.emailRequired";
+  }
+
+  if (
+    trimmed.length > 254 ||
+    hasControlCharacters(trimmed) ||
+    (trimmed.match(/@/g) ?? []).length !== 1 ||
+    !EMAIL_PATTERN.test(trimmed)
+  ) {
+    return "auth.errors.emailInvalid";
+  }
+
+  return null;
+}
+
+export function validatePassword(value: string): MessageKey | null {
+  if (!value) {
+    return "auth.errors.passwordRequired";
+  }
+
+  const length = Array.from(value).length;
+
+  if (length < 12 || length > 128) {
+    return "auth.errors.passwordLength";
+  }
+
+  return null;
+}
+
+export function validateDisplayName(value: string): MessageKey | null {
+  return value.trim() ? null : "auth.errors.displayNameRequired";
+}
