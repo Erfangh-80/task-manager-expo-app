@@ -7,6 +7,7 @@ import {
   countTaskRecords,
   createTaskWithCategories,
   findActiveTaskById,
+  findTrashedTaskById,
   findUserTimezone,
   listTaskRecords,
   restoreTask as restoreTaskRecord,
@@ -343,7 +344,7 @@ export async function deleteTask(
 ): Promise<void> {
   const count = await softDeleteTask(userId, taskId, new Date());
 
-  if (count === 0) {
+  if (count === 0 && !(await findTrashedTaskById(userId, taskId))) {
     throw taskNotFound();
   }
 }

@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import {
+  layout,
   radii,
   spacing,
   typography,
@@ -14,55 +15,78 @@ import type { Category } from "../types";
 interface CategoryRowProps {
   category: Category;
   onPress(id: string): void;
+  onCountPress(id: string): void;
 }
 
 export const CategoryRow = memo(function CategoryRow({
   category,
   onPress,
+  onCountPress,
 }: CategoryRowProps) {
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl } = useI18n();
+  const taskCountLabel = t("categories.taskCount", {
+    count: category.taskCount,
+  });
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={category.name}
-      accessibilityHint={t("categories.rowHint")}
-      testID={`category-row-${category.id}`}
-      onPress={() => onPress(category.id)}
-      style={({ pressed }) => [
-        styles.row,
-        rowDirectionStyle(isRtl),
-        pressed && styles.pressed,
-      ]}
-    >
-      <View
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={[
-          styles.swatch,
-          category.color
-            ? { backgroundColor: category.color, borderColor: category.color }
-            : styles.swatchEmpty,
+    <View style={[styles.row, rowDirectionStyle(isRtl)]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={category.name}
+        accessibilityHint={t("categories.rowHint")}
+        testID={`category-row-${category.id}`}
+        onPress={() => onPress(category.id)}
+        style={({ pressed }) => [
+          styles.categoryAction,
+          rowDirectionStyle(isRtl),
+          pressed && styles.pressed,
         ]}
-      />
-
-      <Text
-        numberOfLines={2}
-        style={[styles.name, textDirectionStyle(isRtl)]}
       >
-        {category.name}
-      </Text>
+        <View
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.swatch,
+            category.color
+              ? { backgroundColor: category.color, borderColor: category.color }
+              : styles.swatchEmpty,
+          ]}
+        />
 
-      <Text
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.chevron}
+        <Text
+          numberOfLines={2}
+          style={[styles.name, textDirectionStyle(isRtl)]}
+        >
+          {category.name}
+        </Text>
+
+        <Text
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={styles.chevron}
+        >
+          {isRtl ? "‹" : "›"}
+        </Text>
+      </Pressable>
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={taskCountLabel}
+        accessibilityHint={t("categories.taskCountHint")}
+        testID={`category-task-count-${category.id}`}
+        onPress={() => onCountPress(category.id)}
+        style={({ pressed }) => [
+          styles.taskCountAction,
+          pressed && styles.pressed,
+        ]}
       >
-        {isRtl ? "‹" : "›"}
-      </Text>
-    </Pressable>
+        <Text style={[styles.taskCount, textDirectionStyle(isRtl)]}>
+          {taskCountLabel}
+        </Text>
+      </Pressable>
+    </View>
   );
 });
 
@@ -71,14 +95,29 @@ function createStyles(colors: ColorTokens) {
     row: {
       minHeight: 56,
       alignItems: "center",
-      gap: spacing.lg,
-      paddingVertical: spacing.md,
-      paddingHorizontal: spacing.lg,
+      gap: spacing.sm,
+      paddingVertical: spacing.xs,
+      paddingHorizontal: spacing.sm,
       backgroundColor: colors.surface,
       borderWidth: 1,
       borderColor: colors.border,
       borderRadius: radii.lg,
       borderCurve: "continuous",
+    },
+    categoryAction: {
+      minHeight: layout.minTouchTarget,
+      flex: 1,
+      alignItems: "center",
+      gap: spacing.md,
+      paddingHorizontal: spacing.sm,
+      borderRadius: radii.md,
+    },
+    taskCountAction: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.md,
+      borderRadius: radii.md,
     },
     pressed: {
       backgroundColor: colors.surfaceMuted,
@@ -98,6 +137,11 @@ function createStyles(colors: ColorTokens) {
       flex: 1,
       fontWeight: "600",
       color: colors.foreground,
+    },
+    taskCount: {
+      ...typography.small,
+      fontWeight: "600",
+      color: colors.primary,
     },
     chevron: {
       fontSize: 24,

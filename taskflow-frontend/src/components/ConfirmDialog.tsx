@@ -29,6 +29,9 @@ interface ConfirmDialogProps {
   error?: string | null;
   onCancel(): void;
   onConfirm(): void;
+  reviewLabel?: string;
+  onReview?(): void;
+  reviewTestID?: string;
   testID?: string;
 }
 
@@ -43,6 +46,9 @@ export function ConfirmDialog({
   error,
   onCancel,
   onConfirm,
+  reviewLabel,
+  onReview,
+  reviewTestID,
   testID = "confirm-dialog",
 }: ConfirmDialogProps) {
   const colors = useTheme().theme.colors;
@@ -71,6 +77,23 @@ export function ConfirmDialog({
             {title}
           </Text>
           <Text style={[styles.body, textDirectionStyle(isRtl)]}>{body}</Text>
+
+          {reviewLabel && onReview ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={reviewLabel}
+              accessibilityState={{ disabled: pending }}
+              disabled={pending}
+              testID={reviewTestID ?? `${testID}-review`}
+              onPress={onReview}
+              style={({ pressed }) => [
+                styles.reviewButton,
+                pressed && !pending && styles.pressed,
+              ]}
+            >
+              <Text style={styles.reviewLabel}>{reviewLabel}</Text>
+            </Pressable>
+          ) : null}
 
           {error ? (
             <Text
@@ -160,6 +183,18 @@ function createStyles(colors: ColorTokens) {
     error: {
       ...typography.small,
       color: colors.error,
+    },
+    reviewButton: {
+      minHeight: layout.minTouchTarget,
+      alignSelf: "flex-start",
+      justifyContent: "center",
+      paddingHorizontal: spacing.sm,
+      borderRadius: radii.sm,
+    },
+    reviewLabel: {
+      ...typography.button,
+      color: colors.primary,
+      textDecorationLine: "underline",
     },
     actions: {
       gap: spacing.md,

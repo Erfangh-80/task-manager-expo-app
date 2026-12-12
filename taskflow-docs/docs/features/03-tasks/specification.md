@@ -60,7 +60,7 @@ Two invariants make Tasks more than simple CRUD:
 1. **Status/completion invariant.** `DONE` requires a server-managed `completed_at`; every other status forbids it. The API never accepts `completedAt` from clients, and the database enforces the invariant with a CHECK constraint.
 2. **Same-owner category assignment.** `categoryIds` is replaced atomically. Composite foreign keys from `task_categories` to `tasks (id, user_id)` and `categories (id, user_id)` make cross-user assignment impossible at the database level, not merely in application code.
 
-Deleting a task is non-destructive in the sense that it moves the task to Trash. Restore returns the task with its category assignments intact. Deleting a category never deletes a task; it removes only assignments (already guaranteed by Feature 02 and the composite FKs created here).
+Normal task DELETE is non-destructive: it moves an active owned task to Trash, preserves its category assignments, and a repeated DELETE for the same owned trashed task returns idempotent `204`. Restore returns the task with its remaining assignments intact. Category DELETE is a separate, explicitly warned hard-delete cascade: it permanently deletes every active or trashed task assigned to the category and all of each affected task's associations, transactionally with the category. This supersedes the earlier assignment-only category-deletion contract.
 
 ### 1.2 Problem
 
@@ -200,12 +200,12 @@ Tasks does not define:
 | ID | Requirement | Status |
 |---|---|---|
 | FR-TASK-030 | `DELETE /api/v1/tasks/:taskId` MUST soft-delete an active owned task by setting `deletedAt` to server time and MUST return `204`. | Approved |
-| FR-TASK-031 | Deleting a missing, foreign, or already-trashed task MUST return `404 NOT_FOUND`. | Provisional (`OQ-TASK-08`) |
+| FR-TASK-031 | Deleting a missing or foreign task MUST return `404 NOT_FOUND`. Repeating DELETE for an owned task already in Trash MUST be idempotent `204` and MUST NOT clear or alter its category assignments. | Existing API behavior and regression test |
 | FR-TASK-032 | `GET /api/v1/trash/tasks` MUST return only the authenticated user’s trashed tasks, default order `deletedAt DESC`, paginated. | Approved |
 | FR-TASK-033 | `POST /api/v1/trash/tasks/:taskId/restore` MUST restore a trashed owned task, set `deletedAt = null`, update `updatedAt`, and preserve assignments. | Approved |
 | FR-TASK-034 | Restoring a task that is not trashed, missing, or foreign MUST return `404 NOT_FOUND`. | Provisional (`OQ-TASK-08`) |
 | FR-TASK-035 | Soft-deleted tasks MUST be excluded from list, detail, search, today/overdue, and future Dashboard results. | Approved |
-| FR-TASK-036 | Category deletion MUST remove only assignments and MUST NOT delete or trash tasks. | Approved (main spec §4.2) |
+| FR-TASK-036 | Category deletion MUST transactionally and permanently delete every task assigned to the category, including trashed tasks, plus all associations for each affected task. Affected tasks linked to other categories are still deleted in full. | Latest approved category-deletion requirement |
 
 ### 4.6 Frontend Behavior
 
@@ -236,7 +236,7 @@ Tasks does not define:
 | `priority` | Enum `LOW`, `MEDIUM`, `HIGH`, `URGENT`; default `MEDIUM`. | Approved |
 | `dueDate` | `YYYY-MM-DD` or `null`; must be a real Gregorian calendar date. Datetime strings are rejected. | Approved |
 | `categoryIds` | Array of UUIDs, maximum 100. Duplicates are deduplicated. Missing/foreign category → `404 NOT_FOUND`. | Provisional (`OQ-TASK-07`) |
-| `taskId` | Valid UUID; invalid → `400 VALIDATION_ERROR`; valid but missing/foreign/trashed → `404 NOT_FOUND`. | Derived |
+| `taskId` | Valid UUID; invalid → `400 VALIDATION_ERROR`; missing/foreign → `404 NOT_FOUND`. Active-only reads/updates return `404` for trashed tasks; DELETE of an owned task already in Trash returns idempotent `204`. | Derived / existing API behavior |
 | `q` | Optional; trim; maximum 100 code points; canonicalized before matching; empty means no filter; `%`/`_` literal. | Approved + Provisional |
 | `sort` | `default`, `priority`, `dueDate`, `createdAt`, `updatedAt`, or `title`; an optional leading `-` reverses the field’s natural direction. | Provisional (`OQ-TASK-03`) |
 | `page` | Integer ≥ 1, default 1. | Provisional (`OQ-TASK-02`) |
@@ -271,13 +271,13 @@ Tasks does not define:
 | BR-TASK-03 | Category assignment is same-user only, enforced by composite foreign keys. | Approved |
 | BR-TASK-04 | Replacing `categoryIds` is atomic; a failure leaves the previous assignment set intact. | Approved |
 | BR-TASK-05 | Trashed tasks keep their assignments, and restore preserves them. | Approved |
-| BR-TASK-06 | Deleting a category removes assignments only; tasks remain active or trashed exactly as before. | Approved |
-| BR-TASK-07 | A trashed task is invisible to active endpoints and returns `404` from detail/update/delete until restored. | Approved |
+| BR-TASK-06 | Category deletion permanently deletes all assigned active/trashed tasks and all their associations in the same owner-scoped transaction; normal task deletion remains a reversible soft-delete to Trash. | Latest approved category-deletion requirement |
+| BR-TASK-07 | A trashed task is invisible to active endpoints; detail/update return `404`, while repeat DELETE for the same owned task returns `204`. Restore is available only while the task still exists in Trash; category deletion permanently removes affected tasks. | Existing API behavior plus latest category-delete requirement |
 | BR-TASK-08 | The last write wins between concurrent updates; no ETag/version field exists in the approved schema. | Derived |
 | BR-TASK-09 | `completedAt` is never client-writable and is not included in create/update schemas. | Approved |
 | BR-TASK-10 | Category summaries are ordered by category name ascending, then id, and `categoryIds` follows the same order for deterministic responses. | Provisional (`OQ-TASK-15`) |
 | BR-TASK-11 | A no-op PATCH returns the current task without bumping `updatedAt`. | Provisional (`OQ-TASK-02`) |
-| BR-TASK-12 | Restore does not validate that categories still exist; assignments that survived are returned. Category deletion may already have removed some assignments. | Derived |
+| BR-TASK-12 | Restore preserves the trashed task's existing assignments. A category hard-delete cascade removes the whole assigned task, so that task is no longer restorable. | Derived from approved Trash and category-delete behavior |
 
 ---
 
@@ -456,7 +456,7 @@ The migration is additive and does not alter or drop Category or Authentication 
 | Foreign/nonexistent category in `categoryIds` | `404 NOT_FOUND`, atomic rollback |
 | Category owned by another user | `404 NOT_FOUND`, no disclosure |
 | Empty PATCH | `400 VALIDATION_ERROR` |
-| Delete already trashed | `404 NOT_FOUND` |
+| Repeat delete of an owned task already in Trash | `204` idempotent success; preserves the existing `deletedAt` and assignments |
 | Restore active task | `404 NOT_FOUND` |
 | Search with only removed characters | Empty canonical query → no filter or empty result consistently; implementation returns no filter for whitespace-only input and an empty page when the canonical result is empty and input was non-empty. |
 | Database/unknown failure | `500 INTERNAL_SERVER_ERROR`, no internals |
@@ -517,11 +517,11 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 | ID | Criterion |
 |---|---|
 | AC-TASK-DELETE-01 | Delete returns `204`, sets `deletedAt`, hides the task, and preserves assignments. |
-| AC-TASK-DELETE-02 | Deleting missing/foreign/already-trashed returns `404`. |
+| AC-TASK-DELETE-02 | Deleting a missing/foreign task returns `404`; repeating DELETE for an owned trashed task returns idempotent `204`. |
 | AC-TASK-TRASH-01 | Trash lists only trashed owned tasks, `deletedAt DESC`, paginated. |
 | AC-TASK-TRASH-02 | Restore returns `200`, clears `deletedAt`, bumps `updatedAt`, and preserves assignments. |
 | AC-TASK-TRASH-03 | Restoring a non-trashed/foreign/missing task returns `404`. |
-| AC-TASK-TRASH-04 | Deleting a category leaves its tasks active/trashed and removes only assignments. |
+| AC-TASK-TRASH-04 | Deleting a category permanently deletes every assigned active or trashed task and each affected task's full set of category associations, atomically with the category. |
 
 ### 10.6 Frontend and UX
 
@@ -564,10 +564,10 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 | Due date `2024-02-29` | Valid; `2026-02-29` invalid. |
 | User changes timezone between requests | Today/overdue recalculate per request using the stored timezone. |
 | Task due today and status `DONE` | Excluded from `today`/`overdue`; visible in unfiltered lists. |
-| Category deleted while task is trashed | Assignment disappears; restore still returns the task. |
+| Category deleted while task is trashed | The category transaction permanently deletes the assigned task and its associations; restore then returns `404`. |
 | `categoryIds` duplicate entries | Deduplicated; no error. |
 | `categoryIds` order differs | Response order is canonical (category name, id). |
-| Task deleted twice | Second delete `404`. |
+| Task deleted twice | Second DELETE for the same owned task returns `204`; no further data change occurs. |
 | Restore twice | Second restore `404`. |
 | PATCH `status=DONE` twice | `completedAt` from the first transition preserved. |
 | PATCH `title` to same value | No-op response; `updatedAt` unchanged. |

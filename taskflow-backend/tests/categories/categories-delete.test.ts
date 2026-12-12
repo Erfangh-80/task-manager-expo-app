@@ -12,6 +12,7 @@ import {
   prisma,
   resetDatabase,
 } from "../helpers/test-db";
+import { createTestTask } from "../helpers/tasks-fixtures";
 
 const app = createApp();
 
@@ -83,13 +84,113 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
     expect(response.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("returns 204 without deleting another user's category", async () => {
+  it("hard-deletes the single active task assigned to the category", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Work" });
+    const task = await createTestTask({
+      userId: user.id,
+      title: "One task",
+      categoryIds: [category.id],
+    });
+
+    const response = await deleteCategory(user.id, category.id);
+
+    expect(response.status).toBe(204);
+    await expect(prisma.task.findUnique({ where: { id: task.id } })).resolves.toBeNull();
+    expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(0);
+  });
+
+  it("hard-deletes active and trashed tasks once, including every association of multi-category tasks", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const work = await createTestCategory({ userId: user.id, name: "Work" });
+    const personal = await createTestCategory({ userId: user.id, name: "Personal" });
+    const other = await createTestCategory({ userId: user.id, name: "Other" });
+    const sharedActive = await createTestTask({
+      userId: user.id,
+      title: "Shared active",
+      categoryIds: [work.id, personal.id],
+    });
+    const sharedTrashed = await createTestTask({
+      userId: user.id,
+      title: "Shared trashed",
+      categoryIds: [work.id, personal.id],
+      deletedAt: new Date("2026-12-01T10:00:00.000Z"),
+    });
+    const workOnly = await createTestTask({
+      userId: user.id,
+      title: "Work only",
+      categoryIds: [work.id],
+    });
+    const personalOnly = await createTestTask({
+      userId: user.id,
+      title: "Personal only",
+      categoryIds: [personal.id],
+    });
+    const otherOnly = await createTestTask({
+      userId: user.id,
+      title: "Other only",
+      categoryIds: [other.id],
+    });
+
+    const response = await deleteCategory(user.id, work.id);
+
+    expect(response.status).toBe(204);
+    for (const task of [sharedActive, sharedTrashed, workOnly]) {
+      await expect(prisma.task.findUnique({ where: { id: task.id } })).resolves.toBeNull();
+      expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(0);
+    }
+    for (const task of [personalOnly, otherOnly]) {
+      await expect(prisma.task.findUnique({ where: { id: task.id } })).resolves.not.toBeNull();
+    }
+    expect(await prisma.taskCategory.count({ where: { taskId: personalOnly.id } })).toBe(1);
+    expect(await prisma.taskCategory.count({ where: { taskId: otherOnly.id } })).toBe(1);
+    await expect(prisma.category.findUnique({ where: { id: personal.id } })).resolves.not.toBeNull();
+  });
+
+  it("rolls back task and association deletion if deleting the category fails", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Protected" });
+    const task = await createTestTask({
+      userId: user.id,
+      categoryIds: [category.id],
+    });
+    const triggerName = "test_reject_category_hard_delete";
+    const functionName = "test_reject_category_hard_delete_fn";
+
+    await prisma.$executeRawUnsafe(`
+      CREATE OR REPLACE FUNCTION ${functionName}() RETURNS trigger
+      LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'category delete rejected'; END; $$;
+    `);
+    await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER ${triggerName} BEFORE DELETE ON categories
+      FOR EACH ROW EXECUTE FUNCTION ${functionName}();
+    `);
+
+    try {
+      const response = await deleteCategory(user.id, category.id);
+
+      expect(response.status).toBe(500);
+      await expect(prisma.task.findUnique({ where: { id: task.id } })).resolves.not.toBeNull();
+      await expect(prisma.category.findUnique({ where: { id: category.id } })).resolves.not.toBeNull();
+      expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(1);
+    } finally {
+      await prisma.$executeRawUnsafe(`DROP TRIGGER IF EXISTS ${triggerName} ON categories;`);
+      await prisma.$executeRawUnsafe(`DROP FUNCTION IF EXISTS ${functionName}();`);
+    }
+  });
+
+  it("returns 204 without deleting another user's category or tasks", async () => {
     const owner = await createTestUser({ email: "owner@example.com" });
     const attacker = await createTestUser({ email: "attacker@example.com" });
     const category = await createTestCategory({
       userId: owner.id,
       name: "Work",
     });
+    const ownedTask = await createTestTask({
+      userId: owner.id,
+      categoryIds: [category.id],
+    });
+    const attackerTask = await createTestTask({ userId: attacker.id });
 
     const response = await deleteCategory(attacker.id, category.id);
 
@@ -98,5 +199,7 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
     await expect(
       prisma.category.findUnique({ where: { id: category.id } }),
     ).resolves.not.toBeNull();
+    await expect(prisma.task.findUnique({ where: { id: ownedTask.id } })).resolves.not.toBeNull();
+    await expect(prisma.task.findUnique({ where: { id: attackerTask.id } })).resolves.not.toBeNull();
   });
 });

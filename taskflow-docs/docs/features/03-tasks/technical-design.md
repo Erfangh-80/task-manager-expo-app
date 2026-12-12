@@ -29,7 +29,7 @@ Tasks adds the core user-owned work item and the first use of `task_categories`.
 - `tasks` has the approved status/`completed_at` CHECK constraint.
 - `tasks.search_key` is trigger-maintained from canonicalized title + description.
 - `task_categories` uses two composite foreign keys, `(task_id, user_id) → tasks(id, user_id)` and `(category_id, user_id) → categories(id, user_id)`, both `ON DELETE CASCADE`. Cross-user assignment is impossible at the database level.
-- Category deletion removes only assignments; tasks are untouched.
+- Normal task DELETE soft-deletes to Trash; category DELETE is a separate transactionally permanent cascade that removes every task assigned to that category and all of each task's associations.
 
 **Backend**
 
@@ -307,7 +307,7 @@ ALTER TABLE "task_categories" ADD CONSTRAINT "task_categories_category_id_user_i
 | Title not blank | DB CHECK + Zod |
 | Same-user category assignment | Two composite FKs |
 | Task deletion does not delete categories | FK direction: `task_categories → tasks` only |
-| Category deletion does not delete tasks | FK direction: `task_categories → categories` only |
+| Category deletion permanently removes assigned tasks and all their links | Owner-scoped service transaction deletes tasks first; task FK cascades links; category FK alone does not delete tasks |
 | `deleted_at` is Trash marker | Queries filter explicitly |
 | Search key is canonical | Trigger using shared function |
 
@@ -317,7 +317,7 @@ ALTER TABLE "task_categories" ADD CONSTRAINT "task_categories_category_id_user_i
 - DB rejects `status='DONE'` with null `completed_at`.
 - DB rejects `status='TODO'` with non-null `completed_at`.
 - Composite FK rejects a `task_categories` row whose `user_id` does not match the task or category owner.
-- Deleting a category removes its `task_categories` rows and leaves tasks.
+- Category deletion transactionally removes the category, every assigned active/trashed task, and all association rows for the affected tasks; rollback preserves all rows on failure.
 - Restore preserves assignments.
 
 ---
@@ -709,8 +709,8 @@ Each slice followed RED → GREEN → REFACTOR. Tests were written against inten
 
 ### Slice 5 — Delete, Trash, restore, ownership
 
-- `tests/tasks/tasks-delete-trash.test.ts`: soft delete, hidden from active, assignments preserved, Trash order/pagination, restore, double delete/restore 404.
-- `tests/tasks/tasks-ownership.test.ts`: every endpoint cross-user 404/no leakage; category deletion preserves tasks.
+- `tests/tasks/tasks-delete-trash.test.ts`: soft delete, hidden from active, assignments preserved, Trash order/pagination, restore, repeated DELETE for an owned trashed task returns `204`, repeated restore returns `404`.
+- Task ownership tests assert cross-user isolation; category deletion tests assert no foreign-owner changes, full task/association deletion for affected owner tasks, and transactional rollback.
 - Implement delete/trash/restore and helpers.
 
 ### Slice 6 — Frontend API, hooks, Jalali
@@ -765,7 +765,7 @@ Each slice followed RED → GREEN → REFACTOR. Tests were written against inten
 - Cross-user read/update/delete/restore/category assignment.
 - CHECK invariant (via API and direct DB where practical).
 - Composite FK rejection.
-- Category deletion leaves tasks.
+- Category deletion permanently cascades to all linked tasks and their associations in the Categories service transaction.
 - Search canonical variants and literal `%`/`_`.
 - today/overdue with non-default user timezone.
 - Pagination boundaries.

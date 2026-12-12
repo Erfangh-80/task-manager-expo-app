@@ -12,6 +12,11 @@ export interface CategoryListDto {
   nextCursor: string | null;
 }
 
+export interface ListCategoryTasksQuery {
+  page: number;
+  pageSize: number;
+}
+
 export interface CreateCategoryInput {
   name: string;
   color?: string;

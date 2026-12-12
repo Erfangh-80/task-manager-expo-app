@@ -41,7 +41,7 @@ export function isValidDateOnly(value: string): boolean {
   );
 }
 
-const DEFAULT_TIME_ZONE = "Asia/Tehran";
+export const DEFAULT_TIME_ZONE = "Asia/Tehran";
 
 /**
  * Returns the current calendar date in the supplied IANA timezone as

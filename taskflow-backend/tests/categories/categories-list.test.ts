@@ -124,6 +124,29 @@ describe("GET /api/v1/categories", () => {
     expect(response.body.items[0].taskCount).toBe(2);
   });
 
+  it("counts a task only once per category even when it has multiple category assignments", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const work = await createTestCategory({ userId: user.id, name: "Work" });
+    const personal = await createTestCategory({ userId: user.id, name: "Personal" });
+    await createTestTask({ userId: user.id, categoryIds: [work.id, personal.id] });
+    await createTestTask({
+      userId: user.id,
+      categoryIds: [work.id],
+      deletedAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+
+    const response = await getCategories(user.id);
+    const counts = new Map(
+      response.body.items.map((item: { id: string; taskCount: number }) => [
+        item.id,
+        item.taskCount,
+      ]),
+    );
+
+    expect(counts.get(work.id)).toBe(2);
+    expect(counts.get(personal.id)).toBe(1);
+  });
+
   it("filters by canonical substring and ignores case", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     await createTestCategory({ userId: user.id, name: "Deep Work" });

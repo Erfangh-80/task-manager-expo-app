@@ -1,5 +1,5 @@
-import { useRouter } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import {
   ActivityIndicator,
@@ -107,6 +107,16 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
   const [deleteVisible, setDeleteVisible] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const pendingDeleteReviewRef = useRef(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (pendingDeleteReviewRef.current) {
+        pendingDeleteReviewRef.current = false;
+        setDeleteVisible(true);
+      }
+    }, []),
+  );
 
   const handleNameChange = useCallback((value: string) => {
     setName(value);
@@ -196,6 +206,19 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
     setDeleteVisible(true);
   }, []);
 
+  const reviewCategoryTasks = useCallback(() => {
+    if (!category) {
+      return;
+    }
+
+    pendingDeleteReviewRef.current = true;
+    setDeleteVisible(false);
+    router.push({
+      pathname: "/(app)/categories/[categoryId]/tasks",
+      params: { categoryId: category.id, review: "delete" },
+    });
+  }, [category, router]);
+
   const closeDelete = useCallback(() => {
     if (!deleting) {
       setDeleteVisible(false);
@@ -279,6 +302,9 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
         cancelLabel={t("categories.delete.cancel")}
         confirmLabel={t("categories.delete.confirm")}
         pendingLabel={t("categories.delete.pending")}
+        reviewLabel={t("categories.delete.review")}
+        onReview={reviewCategoryTasks}
+        reviewTestID="category-delete-review"
         pending={deleting}
         error={deleteError}
         onCancel={closeDelete}

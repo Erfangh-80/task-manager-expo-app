@@ -246,7 +246,7 @@ Constraints/indexes:
 - `INDEX (category_id, task_id)`
 - `INDEX (user_id, task_id)`
 
-Rules: category deletion cascades only `task_categories` rows; tasks are never deleted. Soft-deleted tasks keep assignments; restore preserves them.
+Rules: a task's normal DELETE is a soft delete to Trash and preserves every category assignment; restore preserves those assignments. Category DELETE is a separate, owner-scoped hard cascade: atomically permanently delete every task assigned to the category (active or trashed), then delete the category. If an affected task has other categories, delete the entire task and all its assignments. The category FK alone cascades join rows only; application transaction logic performs the required task deletion before deleting the category. Category counts include active and trashed tasks once per category.
 
 ## 2. Corrected API Contract Changes
 
@@ -362,7 +362,7 @@ Rules: no token hashes/raw tokens. `isCurrent` is true when `session.id == acces
 | POST | `/tasks` | Yes | Body: `{ title, description?, status?, priority?, dueDate?, categoryIds? }`. Defaults: status=TODO, priority=MEDIUM, categoryIds=[]. |
 | GET | `/tasks/:taskId` | Yes | Active task only; 404 if deleted/missing/not owned. |
 | PATCH | `/tasks/:taskId` | Yes | Partial: title, description, status, priority, dueDate, categoryIds. `categoryIds` replaces assignments atomically. `completedAt` client-writable: no. |
-| DELETE | `/tasks/:taskId` | Yes | Soft delete: sets `deleted_at=now()`; moves to Trash. 404 if not active/not owned. |
+| DELETE | `/tasks/:taskId` | Yes | Soft delete: sets `deleted_at=now()`; moves to Trash while preserving category assignments. Repeating DELETE for an owned task already in Trash is idempotent `204`; missing/foreign task is `404`. |
 | GET | `/trash/tasks` | Yes | Lists `deleted_at IS NOT NULL`; default sort `deletedAt DESC`. Pagination supported. |
 | POST | `/trash/tasks/:taskId/restore` | Yes | Sets `deleted_at=NULL`, updates `updated_at`; preserves assignments. 404 if not trashed/not owned. |
 
@@ -389,11 +389,12 @@ Task response:
 
 | Method | Path | Auth | Request / Behavior |
 |---|---|---|---|
-| GET | `/categories` | Yes | List user categories; optional q, pagination. |
-| POST | `/categories` | Yes | `{ name, color? }`. DB unique (`user_id`, `name_key`). `409 CATEGORY_NAME_TAKEN`. |
-| GET | `/categories/:categoryId` | Yes | Detail. |
-| PATCH | `/categories/:categoryId` | Yes | `{ name?, color? }`. DB uniqueness on rename. |
-| DELETE | `/categories/:categoryId` | Yes | Deletes category; cascades `task_categories` only; never deletes tasks. 204. |
+| GET | `/categories` | Yes | List user categories; optional q and pagination; includes `taskCount` (active and trashed linked tasks, counted once per category). |
+| POST | `/categories` | Yes | `{ name, color? }`. DB unique (`user_id`, `name_key`); response includes `taskCount` (initially 0). `409 CATEGORY_NAME_TAKEN`. |
+| GET | `/categories/:categoryId` | Yes | Owner-scoped detail including distinct active+Trash `taskCount`. |
+| PATCH | `/categories/:categoryId` | Yes | `{ name?, color? }`; DB uniqueness on rename; response includes distinct active+Trash `taskCount`. |
+| GET | `/categories/:categoryId/tasks` | Yes | Read-only, category-scoped paginated preview of all assigned tasks, including Trash; returns useful task details and task categories. |
+| DELETE | `/categories/:categoryId` | Yes | In one transaction, permanently deletes every task assigned to the owned category (including Trash and every affected task's other assignments), then the category; `204` with an empty body. Repeated, missing, or foreign valid IDs are no-op `204`; invalid UUID is `400 VALIDATION_ERROR`. |
 
 ### 2.6 Dashboard Endpoint
 
@@ -526,8 +527,9 @@ Uniqueness:
 
 Deletion:
 
-- Deleting category removes `task_categories` assignments only.
-- Never deletes tasks.
+- Normal task DELETE soft-deletes the task to Trash, retains its category assignments, and is idempotent for an owned task already in Trash; restore makes it active again with the same remaining assignments.
+- Category DELETE is a distinct hard-delete operation: within an owner-scoped transaction, it permanently deletes all tasks assigned to the category (active or trashed), all associations of those tasks, and then the category. A task linked to multiple categories is deleted once in full.
+- The category foreign key cascades join rows; application transaction logic deletes affected tasks before the category. Category `taskCount` and preview totals include active and trashed tasks, with each task counted once for that category.
 
 ## 5. Corrected Dashboard Formulas
 
@@ -566,7 +568,7 @@ Invariants:
 | # | Check | Status |
 |---:|---|:---:|
 | 1 | Locked PO decisions preserved: Jalali display/Gregorian storage, default fa regardless of device locale with English available, DATE-only due dates with user IANA timezone for today/overdue, dedicated Trash screen with restore, revoke-all excludes current session. | ✅ |
-| 2 | Task–Category is many-to-many via `task_categories`; API uses `categoryIds[]`; composite FKs enforce same-user ownership; category deletion removes assignments only and never deletes tasks. | ✅ |
+| 2 | Task–Category is many-to-many via `task_categories`; API uses `categoryIds[]`; composite FKs enforce same-user ownership; task DELETE soft-deletes to Trash; category DELETE permanently deletes all linked tasks and their assignments transactionally. | ✅ |
 | 3 | Task status is TODO \| IN_PROGRESS \| DONE; `completedAt` server-managed with DB CHECK. | ✅ |
 | 4 | Task priority is LOW \| MEDIUM \| HIGH \| URGENT, default MEDIUM; sorting defined. | ✅ |
 | 5 | Language preference is local to mobile app; no `users.locale` server field; server does not store/infer locale. | ✅ |

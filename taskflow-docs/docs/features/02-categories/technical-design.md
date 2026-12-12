@@ -3,19 +3,19 @@
 | Field | Value |
 |---|---|
 | Feature | `02-categories` |
-| Status | **Implemented provisionally; all 14 category OQs remain open; frontend validation passes, database validation unverified** |
+| Status | **Implemented; OQ-CAT-07/08 superseded by the latest approved delete/count/preview requirements; PostgreSQL integration unverified** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Authentication design | [`docs/features/01-authentication/technical-design.md`](../01-authentication/technical-design.md) |
-| Implementation status | Category CRUD/search/pagination, canonicalization, frontend flows, and database constraints exist in source. Choices tied to open OQs are provisional. Frontend tests/typecheck/lint pass and backend lint/pure unit tests pass; Prisma/database and integration behavior remain unverified. |
-| Design scope | Category CRUD, canonicalization, ownership, list/search/pagination, and the Persian-first mobile category management screens. |
+| Implementation status | Category CRUD/search/pagination, distinct active+Trash counts, category task preview, transactional task hard-delete cascade, canonicalization, frontend confirmation/review flows, and database constraints exist in source. Focused frontend/backend unit tests and frontend typecheck/lint pass. PostgreSQL integration and backend typecheck remain unverified because the disposable database and generated Prisma Client are unavailable. |
+| Design scope | Category CRUD, canonicalization, ownership, distinct active+Trash counts, authenticated read-only task preview, transactional permanent task/category deletion, and Persian-first list/form/confirmation/review screens. |
 | Last reconciled | 2026-12-12 (as-built status and validation reconciliation) |
 
 > **Authority.** The approved main specification and the Categories Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is introduced here.
 
-> **No silent decisions.** The Categories decision brief records **zero decided OQs**. Where this design needs a concrete contract, it explicitly labels the choice as a **design assumption** tied to a recommended option. Those assumptions are not approved behavior. A blocking OQ (`OQ-CAT-02`, `03`, `04`, `05`, `06`, `09`) must be decided before implementation is frozen.
+> **No silent decisions.** The latest approved requirements supersede `OQ-CAT-07` and `OQ-CAT-08`: category delete permanently cascades all assigned tasks transactionally; counts include active and trashed tasks; users can review a read-only preview before confirming. These are approved behavior, not design assumptions. Other unresolved OQs remain provisional and are listed in the decision brief.
 
 > **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. Frontend and backend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the runtime integration boundary.
 
@@ -26,18 +26,20 @@
 Categories is a small, user-owned CRUD feature with two non-trivial guarantees:
 
 - **Canonical uniqueness is a database guarantee.** A PostgreSQL function `app_canonicalize_text()` and a `BEFORE INSERT OR UPDATE OF name` trigger maintain `categories.name_key`. `UNIQUE (user_id, name_key)` is the final authority. Application checks are advisory and race-safe only because the database constraint exists.
-- **Deletion is non-destructive to tasks.** Category deletion is a hard delete of one category row. The `task_categories` foreign key created by the Tasks migration uses `ON DELETE CASCADE`, so only assignments disappear. The Categories migration itself does not create the join table.
+- **Category deletion is an explicit destructive cascade.** In one owner-scoped transaction, delete every task assigned to the category (active or trashed), all associations for each affected task, and then the category. The composite `task_categories` FKs enforce same-owner integrity and clean association rows; the application transaction—not the category FK alone—deletes tasks.
 
-The proposed API contract (subject to `OQ-CAT-04`–`OQ-CAT-06`, `OQ-CAT-09`) is:
+The current API contract is:
 
-- Direct category resource: `{ id, name, color, createdAt, updatedAt }`.
-- `POST` → `201`, `GET`/`PATCH` → `200`, `DELETE` → `204`.
+- Category resource: `{ id, name, color, taskCount, createdAt, updatedAt }`; `taskCount` includes distinct active and trashed tasks.
+- `GET /categories/:categoryId/tasks` returns an authenticated, owner-scoped, paginated read-only preview of active and trashed tasks.
+- `DELETE /categories/:categoryId` returns `204`; within an owner-scoped transaction it hard-deletes all assigned tasks and each task's associations before deleting the category. Missing/foreign/repeated deletes are no-op `204`s.
+- `POST` → `201`, `GET`/`PATCH` → `200`, category DELETE → `204`.
 - List → `{ items, nextCursor }` with `limit` (default 50, max 100) and opaque `cursor`.
 - Default order `createdAt DESC, id DESC`.
 - `q` → canonical substring search with literal `%`/`_`.
-- No-op PATCH → `200`; empty PATCH → `400`; second DELETE → `404`.
+- No-op PATCH → `200`; empty PATCH → `400`.
 
-The frontend adds a Home entry point and three authenticated stack screens: list, create, and edit. It uses a virtualized `FlatList`, a debounced search, a cross-platform confirmation modal, Persian-first RTL, and accessible controls. It reuses the existing Authentication request/refresh helper and form primitives.
+The frontend adds a Home entry point and authenticated category list, create, edit, and read-only task-preview screens. It uses a virtualized `FlatList`, debounced search, a review/confirmation flow for permanent deletion, Persian-first RTL, and accessible controls. It reuses the existing Authentication request/refresh helper and form primitives.
 
 ### 0.1 Status, sources, and conventions
 
@@ -64,21 +66,21 @@ If this design conflicts with an approved source, the approved source wins and t
 
 ### 0.2 Decision baseline and design assumptions
 
-**Decision baseline (2026-12-07):** 0 of 14 category OQs are decided. The authoritative list is `product-decisions.md` §7.
+**Decision baseline (2026-12-12):** `OQ-CAT-07` and `OQ-CAT-08` are superseded by the explicit approved requirements for permanent task cascade, exact counts, preview, review, and warning. Remaining OQs and their status are tracked in `product-decisions.md` §7.
 
-The design below uses these **design assumptions** for concreteness. They are not approved:
+The design below uses proposed assumptions for still-open OQs, alongside the latest explicit approved requirements and superseding resolutions. Provisional choices remain clearly marked:
 
 | OQ | Design assumption used below | If the decision differs |
 |---|---|---|
 | `OQ-CAT-01` | Categories is Feature 02, before Tasks. | Renumber this folder and update cross-feature links/order. |
 | `OQ-CAT-02` | Name: trim, 1–50 code points, reject controls/bidi overrides, allow Unicode/emoji/ZWNJ, reject canonical-empty. | Change the Zod schema, UI counter, and boundary tests. |
 | `OQ-CAT-03` | Color: optional `#RRGGBB`, uppercase normalize, `null` clears. | Change the color schema, response normalization, and possibly the DB check. |
-| `OQ-CAT-04` | Direct resource; `201`/`200`/`204`; `{ items, nextCursor }`; `limit`/`cursor`. | Change response types, controllers, cursor code, and frontend API. |
+| `OQ-CAT-04` | Direct resource including required `taskCount`; provisional `POST 201`/`GET/PATCH 200`; `{ items, nextCursor }`; `limit`/`cursor`. Category DELETE is independently fixed at `204`. | Change create/list/update response types and pagination code if decided differently; do not change the approved count or DELETE contract. |
 | `OQ-CAT-05` | `createdAt DESC, id DESC`. | Change `orderBy`, cursor resolution, and list tests. |
 | `OQ-CAT-06` | Canonical substring; literal `%`/`_`; empty = no filter. | Change the query predicate, index plan, and search tests. |
-| `OQ-CAT-07` | Confirmation modal with non-destructive-task copy; no undo. | Change the delete screen and tests. |
-| `OQ-CAT-08` | No task counts in the category representation. | Add `taskCount` and a Tasks-feature join once that feature exists. |
-| `OQ-CAT-09` | No-op PATCH `200`; empty PATCH `400`; second DELETE `404`. | Change service/controller statuses and client handling. |
+| `OQ-CAT-07` | Superseded: exact task count, read-only review, permanent-delete warning, and cancel-without-mutation are required. | Follow the latest approved feature specification; no longer an open assumption. |
+| `OQ-CAT-08` | Superseded: `taskCount` includes active and trashed assigned tasks; a category-scoped preview is required. | Follow the latest approved feature specification; no longer an open assumption. |
+| `OQ-CAT-09` | No-op PATCH currently returns `200` but remains unapproved; empty PATCH is `400`. Category DELETE is separately fixed at `204` for owned, repeated, missing, and foreign valid IDs; invalid UUID is `400`. | Resolve only PATCH no-op semantics; keep API and docs consistent with the fixed DELETE contract. |
 | `OQ-CAT-10` | No default categories. | Add a seed path and empty-state changes. |
 | `OQ-CAT-11` | Preset palette + “No color”. | Change the color picker. |
 | `OQ-CAT-12` | Home entry + dedicated category stack. | Change routes and the Home screen. |
@@ -109,11 +111,12 @@ This design was drafted before Categories and Tasks were implemented. The reposi
 
 | Capability | Contract |
 |---|---|
-| List | `GET /api/v1/categories` with optional `q`, `limit`, `cursor`. |
-| Create | `POST /api/v1/categories` with `{ name, color? }` → `201` category. |
-| Detail | `GET /api/v1/categories/:categoryId` → `200` category or `404`. |
-| Update | `PATCH /api/v1/categories/:categoryId` with `{ name?, color? }` → `200` category. |
-| Delete | `DELETE /api/v1/categories/:categoryId` → `204`; never deletes tasks. |
+| List | `GET /api/v1/categories` with optional `q`, `limit`, `cursor`; category DTOs include distinct active+Trash `taskCount`. |
+| Create | `POST /api/v1/categories` with `{ name, color? }` → `201` category including `taskCount`. |
+| Detail | `GET /api/v1/categories/:categoryId` → `200` category with count or `404`. |
+| Update | `PATCH /api/v1/categories/:categoryId` with `{ name?, color? }` → `200` category with count. |
+| Task preview | `GET /api/v1/categories/:categoryId/tasks` → authenticated, owner-scoped, paginated read-only tasks including Trash. |
+| Delete | `DELETE /api/v1/categories/:categoryId` → `204`; transactionally permanently deletes all assigned active/trashed tasks and all their associations before deleting the category. |
 | Auth | Every route uses the existing `requireAuth` middleware. |
 | Canonicalization | `app_canonicalize_text()`, trigger, golden-fixture parity tests. |
 | Data model | `categories` table, constraints, indexes, trigger, migration. |
@@ -129,7 +132,8 @@ This design was drafted before Categories and Tasks were implemented. The reposi
 | Pagination | Load-more with `nextCursor` and pull-to-refresh. |
 | Create | Name + optional color form; local validation; server error mapping. |
 | Edit | Prefilled form; partial update; not-found handling. |
-| Delete | Confirmation modal with explicit “tasks are not deleted” copy. |
+| Delete | Exact-count confirmation with a permanent-delete warning, review navigation, cancel-without-request, success refresh, and retryable errors. |
+| Task preview | Read-only category-scoped preview with useful details, active/Trash state, pagination, and loading/empty/error states. |
 | Localization | Persian default RTL; English LTR. |
 | Accessibility | Labels, roles, states, 48 logical-unit minimum touch targets, contrast-safe color rendering. |
 
@@ -137,7 +141,7 @@ This design was drafted before Categories and Tasks were implemented. The reposi
 
 - Task CRUD, task assignment, `task_categories`, filtering tasks by category, and task search.
 - Dashboard, trash, global search, profile, settings, and session management.
-- Category task counts, analytics, usage sorting, default/seed categories, and bulk operations.
+- Category usage analytics, usage sorting, default/seed categories, and bulk operations beyond the required distinct task counts and task preview.
 - Nested categories, tags, icons, images, descriptions, drag-and-drop ordering, pinning, and sharing.
 - Offline cache, mutation queue, optimistic updates, and background sync.
 - Rate limiting, abuse detection, audit tables, and admin tools.
@@ -154,7 +158,7 @@ This design was drafted before Categories and Tasks were implemented. The reposi
 | Backend HTTP layer | Parse params/query/body, validate shape, map domain errors to HTTP, attach auth context. | Contain business logic or database queries. |
 | Backend service layer | Enforce ownership, canonical advisory checks, no-op/delete semantics, map database conflicts. | Trust client identity or return persistence objects. |
 | Backend repository layer | Prisma queries, cursor resolution, conflict detection, mapping. | Implement HTTP concerns or leak secrets. |
-| PostgreSQL | Enforce per-user canonical uniqueness, ownership FK, user cascade, and future assignment cascade. | Be treated as optional; app-level uniqueness alone is insufficient. |
+| PostgreSQL | Enforce per-user canonical uniqueness, ownership/composite FKs, user cascade, and join-row cleanup when a task or category is deleted; application transaction logic performs the category-to-task hard cascade. | Be treated as optional; app-level uniqueness alone is insufficient. |
 
 ### 1.4 Runtime architecture
 
@@ -192,10 +196,10 @@ flowchart LR
 |---|---|---|
 | Authentication dependency | Reuses the existing auth middleware, access-token contract, `AuthProvider`, and error envelope. | Auth validation is tracked in the architecture document; no separate category auth flow is introduced. |
 | Categories schema | `Category` model, canonicalization function/trigger, uniqueness constraints, and migrations exist. | Prisma generation failed on an engine-download TLS disconnect; Prisma/database validation and migration status remain unverified. |
-| Category API | Authenticated list/search/pagination, create, detail, update, and delete routes exist. | Category schema/cursor unit tests passed within the backend unit run; database-backed route behavior was not integration-tested. |
-| Category frontend | Authenticated Categories destination and create FAB, themed list/search, create/edit forms, color selection, loading/empty/error states, and delete confirmation exist. | Frontend Jest passed 29 suites / 172 tests; typecheck, lint, and Expo web export passed after the design-system harmonization. Native/device runtime verification is not implied. |
-| `task_categories` | Created by the Tasks migration with same-owner composite foreign keys and assignment-only category cascade. | Database constraint/cascade behavior was not integration-tested in this mission. |
-| Product decisions | Current implementation follows recommendations for details that remain open. | All 14 `OQ-CAT-*` questions remain open; implementation does not approve them. |
+| Category API | Authenticated list/search/pagination with counts, create/detail/update, paginated task preview, and transactional category/task hard-delete routes exist. | Focused route/repository unit tests passed; PostgreSQL-backed integration behavior was not run because no disposable database was verified. |
+| Category frontend | Authenticated Categories destination, themed list/count, create/edit, exact-count permanent-delete confirmation, review preview, loading/empty/error states exist. | Focused category frontend tests, typecheck, and lint pass. Native/device runtime verification is not implied. |
+| `task_categories` | Created by the Tasks migration with same-owner composite FKs; task deletion cascades all join associations. Category deletion explicitly hard-deletes affected tasks transactionally. | PostgreSQL constraint/cascade behavior was not integration-tested in this mission. |
+| Product decisions | Latest explicit requirements supersede `OQ-CAT-07` and `OQ-CAT-08`; remaining implementation details follow the current decision/specification status. | Do not treat historical OQ recommendations as authority over the approved delete/count/preview contract. |
 | Dashboard | No category/dashboard implementation is included here. | Feature 04 remains not implemented and out of scope. |
 
 ### 1.7 Technical assumptions
@@ -445,11 +449,12 @@ Parity rules:
 |---|---|
 | Create | `created_at`/`updated_at` default to `now()`; trigger sets `name_key`. |
 | Update | Prisma `update` sets `updated_at` via `@updatedAt`; trigger recomputes `name_key` if `name` is in the update. |
-| No-op update | If nothing changes, do not call `update`; return the current row. This avoids an unnecessary `updated_at` change (design assumption for `OQ-CAT-09`). |
-| Delete | Hard delete one row. No soft-delete column. |
-| Future assignment cascade | `task_categories(category_id, user_id) REFERENCES categories(id, user_id) ON DELETE CASCADE` removes assignment rows only. |
+| No-op update | If nothing changes, do not call `update`; return the current row. This avoids an unnecessary `updated_at` change. |
+| Normal task delete | Soft-delete the task to Trash and preserve assignments; repeated DELETE of an owned trashed task returns `204`. |
+| Category delete | In one transaction, lock the owner-scoped category, select distinct owner-scoped task IDs, permanently delete all those tasks (active and trashed), then delete the category; any failure rolls everything back. Missing/foreign/repeated category delete returns a no-op `204`. |
+| Task FK cascade | Deleting each task cascades every `task_categories` row, including links to categories other than the one being deleted. |
+| Category FK cascade | `task_categories(category_id, user_id) REFERENCES categories(id, user_id) ON DELETE CASCADE` cleans assignment rows; it does not itself delete tasks. |
 | User deletion | `users -> categories` cascade removes the user’s categories. |
-| Task deletion | Not affected by category deletion; tasks are never deleted here. |
 
 ### 2.7 Migration order
 
@@ -769,13 +774,11 @@ export interface UpdateCategoryInput {
 
 #### 3.5.5 `DELETE /api/v1/categories/:categoryId`
 
-**Behavior:** Parse params; `deleteMany({ where: { id, userId } })`; if `count === 0`, `404`; otherwise `204` with no body.
+**Behavior:** Parse params and run an interactive Prisma transaction. Lock the category row using both `id` and authenticated `userId`; if it is absent, return a no-op result. Read assigned task IDs with the same owner predicate, de-duplicate them, hard-delete those tasks with `{ id: { in: taskIds }, userId }` (including trashed tasks), then delete the category with `{ id, userId }`. Task FK cascades remove every association for each deleted task. The service/controller return `204` with no body; absent, foreign, or repeated category DELETE is also a no-op `204`.
 
-**Success:** `204`.
+**Errors:** `400` invalid UUID; `401`; `500` on unexpected failure. Transaction rollback preserves all tasks, joins, and the category if any step fails.
 
-**Errors:** `400` invalid UUID; `401`; `404`.
-
-No transaction is required: the delete is a single row-scoped statement. The future `task_categories` FK handles assignment cascade atomically in the database.
+The category FK alone only cascades category association rows. Application transaction logic performs the required task cascade; no schema migration is needed.
 
 ### 3.6 Repository responsibilities
 
@@ -784,11 +787,12 @@ No transaction is required: the delete is a single row-scoped statement. The fut
 | `findCategoryById(userId, id)` | `findFirst` scoped by owner. |
 | `findCategoryByCanonicalName(userId, nameKey)` | Advisory duplicate lookup. |
 | `createCategory({ userId, name, color })` | Insert; let the trigger set `name_key`; catch `P2002`. |
-| `listCategories({ userId, canonicalQuery, limit, cursorId })` | Cursor query with deterministic order. |
+| `listCategories({ userId, canonicalQuery, limit, cursorId })` | Cursor query with deterministic order and relation counts including active and trashed assignments. |
 | `resolveCursorCategory(userId, cursorId)` | Verify the cursor row belongs to the user. |
+| `listCategoryTasks({ userId, categoryId, page, pageSize })` | Owner/category-scoped task page and distinct total; include active and trashed tasks with category details. |
 | `updateCategory(id, { name, color })` | Prisma update; catch `P2025`. |
-| `deleteCategory(userId, id)` | `deleteMany`; return count. |
-| `toCategoryDto(category)` | Map to the public representation. |
+| `deleteCategory(userId, id)` | One transaction: lock owned category, collect distinct owner-scoped task IDs, hard-delete tasks, then category; errors roll back. |
+| `toCategoryDto(category)` | Map to the public representation including `taskCount`. |
 
 ### 3.7 Cursor design
 
@@ -848,10 +852,10 @@ function escapeLike(value: string): string {
 | List | Single query + optional cursor lookup | Cursor row deleted → `400`; client restarts. |
 | Detail | Single query | Row deleted after read → normal `404` on the next request. |
 | Update | Fetch + update | Row deleted between fetch/update → `P2025` → `404`; unique conflict → `409`. |
-| Delete | Single `deleteMany` | Concurrent delete → one `204`, one `404`. |
-| Future assignment cascade | Database FK | No application transaction; the FK is atomic. |
+| Delete | Owner-locked interactive transaction | Concurrent/repeated deletes return `204`; only the transaction that locks the owned category performs the cascade. |
+| Category task cascade | Owner-locked interactive transaction | Task and category deletion commit or roll back together; task FKs clean up every affected association. |
 
-No multi-statement transaction is needed for Category CRUD. Do not add `SERIALIZABLE` or row locks; they would add contention without protecting a multi-row invariant.
+Create/list/detail/update use statement-level operations. Category deletion requires the explicit transaction and owner-row lock above so its task, join-row, and category effects remain atomic. `READ COMMITTED` plus the row lock is sufficient; do not add `SERIALIZABLE` isolation.
 
 ### 3.9 Security boundaries
 
@@ -984,7 +988,7 @@ Behavior:
 - Use a monotonically increasing request id to ignore stale responses.
 - Do not use optimistic mutations. Show a pending state on the form and wait for the server.
 - On `401 UNAUTHORIZED`, `requestWithAuth` handles refresh/sign-out; the category hook only sees the final error if refresh fails.
-- On `404` during edit/delete, show a not-found state and return to the list; refresh the list.
+- On `404` during category detail/update/task-preview, show the existing not-found/retry state. Category DELETE is idempotent `204` and a missing/foreign category does not modify data; return to the list and refresh after success.
 
 **`useCategory(id)` hook**
 
@@ -1117,25 +1121,14 @@ export function createCategoriesApi(request: AuthenticatedRequest) {
 - The row wraps and mirrors in RTL.
 - Do not put arbitrary text directly on an arbitrary color background; use the color as a dot/swatch or compute contrast if a filled chip is used.
 
-### 4.7 Delete confirmation
+### 4.7 Delete confirmation and task review
 
-- Use a shared `ConfirmDialog` built on React Native `Modal` (not a native-only `Alert`) so copy, layout, RTL, and accessibility are consistent on iOS, Android, and web preview.
-- Copy:
-  - Title: “Delete category?”
-  - Body: “Tasks in this category will not be deleted. They will no longer have this category.”
-  - Cancel: “Cancel”
-  - Confirm: “Delete” (destructive style)
-- Behavior:
-  - Cancel closes the dialog and sends no request.
-  - Confirm disables the button, calls `DELETE`, and shows a pending state.
-  - `204`: close, navigate back, refresh the list.
-  - `404`: treat as already deleted; close, navigate back, refresh.
-  - Other errors: keep the dialog/screen open and show a retryable error.
-- Accessibility:
-  - `accessibilityViewIsModal`
-  - Focus the dialog title or first action when opened.
-  - Announce the result with an `accessibilityLiveRegion`.
-  - The destructive action is visually and semantically distinct.
+- Use the shared `ConfirmDialog` built on React Native `Modal` so copy, layout, RTL, and accessibility are consistent on iOS, Android, and web preview.
+- Show the exact category `taskCount` before confirmation, including an explicit zero. Explain that confirming permanently deletes every assigned task, including Trash items and tasks linked to other categories.
+- Offer a **Review tasks first** action that opens the authenticated category-scoped read-only preview. The preview repeats the matching total, shows all affected tasks via pagination, displays useful details and Trash state, and provides loading/empty/error-with-retry states without edit/delete actions. Returning from review must not mutate data and returns to the confirmation flow.
+- Cancel closes the dialog and sends no request. Confirm disables the button, calls authenticated `DELETE`, and shows a pending state.
+- `204`: close, navigate back, and let category-list focus refresh the counts. Unexpected errors keep the dialog/screen open and show a retryable error.
+- Accessibility: set `accessibilityViewIsModal`, focus the dialog title/first action, announce results via a live region, and make the destructive action visually/semantically distinct.
 
 ### 4.8 Loading, error, empty, and success states
 
@@ -1292,7 +1285,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 **Red**
 
-- API tests: detail `200`/`404`/`400`; patch name only, color only, color `null`, empty body `400`, no-op behavior, duplicate rename `409`, foreign update `404`, `updatedAt` change; delete `204`, second delete behavior, foreign delete `404`, name reuse after delete; delete never touches a task (contract-level until Tasks exists).
+- API/repository tests: detail `200`/`404`/`400`; patch name/color/no-op behavior; duplicate rename; owner-scoped counts and task preview; category delete with zero/one/many tasks, trashed and multi-category tasks, dependent cleanup, foreign-owner no-op, and rollback when any transactional step fails. Task DELETE tests assert Trash soft-delete, category-link preservation, and idempotent `204` for an already-trashed owned task.
 
 **Green**
 
@@ -1343,7 +1336,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 **Red**
 
-- RNTL tests: delete confirmation copy, cancel sends no request, confirm sends `DELETE`, `204` returns/refreshes, `404` treated as already deleted, error keeps the screen; accessibility modal behavior; pagination/load-more; pull-to-refresh.
+- RNTL tests: exact count and permanent-delete warning; review navigation and read-only task details; cancel sends no request; confirm sends authenticated `DELETE`; `204` returns/refreshes; errors stay visible/retryable; preview loading/empty/error states and pagination.
 - Manual checks: Persian RTL, English LTR, long names, dynamic type, contrast, web preview.
 
 **Green**
@@ -1403,13 +1396,13 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 ### 6.4 API tests
 
-- All five endpoints with valid/invalid auth.
+- All six endpoints with valid/invalid auth.
 - Ownership matrix (owner vs other user).
 - Create/update/delete happy paths and errors.
 - `409` canonical conflicts.
-- `400` validation details.
-- `404` missing/foreign.
-- Concurrent duplicate create and concurrent delete.
+- `400` validation details, including invalid UUIDs.
+- `404` for missing/foreign detail, update, or task-preview targets; category DELETE with repeated, missing, or foreign valid IDs returns `204` without changing foreign data.
+- Concurrent duplicate create and concurrent delete (both delete requests return `204`).
 - Response does not leak `nameKey`/`userId`.
 
 ### 6.5 Frontend component/integration tests
@@ -1419,7 +1412,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 - Pagination/load-more and pull-to-refresh.
 - Create form validation, pending state, success, `409`, `400`, network error.
 - Edit prefill, save, `404`.
-- Delete confirmation, cancel, confirm, `404`, error.
+- Delete confirmation and review, cancel without request, confirm, `204` success, retryable error; detail/update/preview `404` states.
 - RTL style assertions (`textAlign`, `writingDirection`, mirrored rows).
 - Accessibility labels/roles/states and 48 logical-unit targets.
 - Color picker selection and “No color”.
@@ -1448,11 +1441,13 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 ---
 
-## 7. Implementation Readiness
+## 7. Original Implementation Plan and Readiness
 
-### 7.1 Exact implementation order
+### 7.1 Planned implementation order (historical baseline)
 
-1. Decide the six blocking OQs (`OQ-CAT-02`–`OQ-CAT-06`, `OQ-CAT-09`). Do not implement their contracts before they are recorded.
+The sequence below is retained as the original implementation plan; the API, frontend, and database source now exist. Open-OQ choices were implemented provisionally and are not approved. PostgreSQL integration and backend typecheck remain unverified as recorded in §1.6.
+
+1. Before finalizing or changing contracts for the six remaining Blocking OQs (`OQ-CAT-02`–`OQ-CAT-06`, `OQ-CAT-09`), record their decisions; existing code for those contracts remains provisional.
 2. Add the Prisma `Category` model and User relation.
 3. Create the table migration and the canonicalization migration.
 4. Implement `canonicalize.ts`, schemas, cursor, repository, service, controller, routes, and mapper.
@@ -1593,7 +1588,7 @@ npm run build
 ### 7.5 Out-of-scope items (do not implement in this feature)
 
 - Task CRUD, assignment, `task_categories`, task filtering, task search, trash, dashboard.
-- Category task counts, analytics, usage sorting, default categories, bulk operations, import/export.
+- Category analytics, usage sorting, default categories, bulk operations, import/export beyond the required task counts and read-only preview.
 - Nested categories, tags, icons, images, descriptions, drag-and-drop, pinning, sharing.
 - Offline cache, mutation queue, optimistic updates, background sync.
 - Rate limiting, abuse detection, audit tables, admin tools.
@@ -1609,13 +1604,11 @@ npm run build
 | `OQ-CAT-04` response/pagination | Product decision | **Blocking** | Decide before freezing types/controllers/cursor/frontend API. |
 | `OQ-CAT-05` sort | Product decision | **Blocking** | Decide before freezing order/cursor/tests. |
 | `OQ-CAT-06` search | Product decision | **Blocking** | Decide before freezing predicate/tests. |
-| `OQ-CAT-09` no-op/delete idempotency | Product decision | **Blocking** | Decide before freezing statuses/client handling. |
+| `OQ-CAT-09` no-op PATCH | Product decision | **Blocking** | Category DELETE idempotency is already fixed at `204`; decide only PATCH no-op behavior. |
 | `OQ-CAT-01` feature order | Planning | Important | Confirm before renumbering/cross-feature links. |
-| `OQ-CAT-07` delete UX | Product decision | Important | Decide before delete UI finalization. |
 | `OQ-CAT-10` defaults | Product decision | Important | Decide before first-run empty state finalization. |
 | `OQ-CAT-11` color UX | Product decision | Important | Decide before color picker finalization. |
 | `OQ-CAT-12` navigation | Product decision | Important | Decide before app-shell entry finalization. |
-| `OQ-CAT-08` counts | Product decision | Deferred | Do not add. |
 | `OQ-CAT-13` offline | Product decision | Deferred | Do not add. |
 | `OQ-CAT-14` cap | Product decision | Deferred | Do not add. |
 | `lower()` vs `toLowerCase()` parity | Technical risk | Assumption | Use the approved fixture set; expand before adding scripts. |
