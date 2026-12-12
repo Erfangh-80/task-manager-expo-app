@@ -58,6 +58,8 @@ export const en = {
   "auth.home.subtitle": "You are signed in.",
   "auth.home.signedInAs": "Signed in as {name}",
   "dashboard.greeting": "Welcome back, {name}",
+  "dashboard.accountMenu": "Account menu",
+  "dashboard.dismissAccountMenu": "Close account menu",
   "dashboard.metricsTitle": "Your task overview",
   "dashboard.metrics.total": "Total tasks",
   "dashboard.metrics.completed": "Completed",

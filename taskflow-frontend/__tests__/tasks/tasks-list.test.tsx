@@ -214,6 +214,7 @@ describe("TasksScreen", () => {
     mockApi.list.mockClear();
     mockApi.list.mockResolvedValue(page([]));
 
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
     await fireEvent.press(screen.getByTestId("tasks-filter-today"));
 
     await waitFor(() =>

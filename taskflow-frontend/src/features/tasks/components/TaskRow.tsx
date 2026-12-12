@@ -1,9 +1,16 @@
 import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Icon } from "../../../components/ui/Icon";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
-import { radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
-import { useThemedStyles } from "../../../theme/ThemeProvider";
+import {
+  radii,
+  shadows,
+  spacing,
+  typography,
+  type ColorTokens,
+} from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { formatJalaliDate, todayGregorianDateOnly } from "../jalali";
 import type { Task, TaskPriority } from "../types";
 import { TaskStatusBadge, taskStatusLabelKey } from "./TaskStatusBadge";
@@ -26,6 +33,7 @@ export const TaskRow = memo(function TaskRow({
   timeZone,
   onPress,
 }: TaskRowProps) {
+  const colors = useTheme().theme.colors;
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl, locale } = useI18n();
@@ -56,20 +64,39 @@ export const TaskRow = memo(function TaskRow({
         pressed && styles.pressed,
       ]}
     >
-      <Text
-        numberOfLines={2}
-        style={[styles.title, textDirectionStyle(isRtl)]}
+      <View
+        testID={`task-row-title-line-${task.id}`}
+        style={[styles.titleLine, rowDirectionStyle(isRtl)]}
       >
-        {task.title}
-      </Text>
-      <TaskStatusBadge status={task.status} />
+        <Text
+          numberOfLines={2}
+          style={[styles.title, textDirectionStyle(isRtl)]}
+        >
+          {task.title}
+        </Text>
+        <TaskStatusBadge status={task.status} />
+      </View>
 
       <View style={[styles.metaLine, rowDirectionStyle(isRtl)]}>
-        <Text style={[styles.priority, textDirectionStyle(isRtl)]}>
-          {t(PRIORITY_LABEL_KEY[task.priority as TaskPriority])}
-        </Text>
+        <View style={[styles.metaPill, rowDirectionStyle(isRtl)]}>
+          <Icon name="flag" color={colors.primary} size={14} />
+          <Text style={[styles.priority, textDirectionStyle(isRtl)]}>
+            {t(PRIORITY_LABEL_KEY[task.priority as TaskPriority])}
+          </Text>
+        </View>
 
-        {task.dueDate ? (
+        <View
+          style={[
+            styles.metaPill,
+            rowDirectionStyle(isRtl),
+            overdue && styles.overduePill,
+          ]}
+        >
+          <Icon
+            name="calendar"
+            color={overdue ? colors.destructive : colors.foregroundMuted}
+            size={14}
+          />
           <Text
             style={[
               styles.due,
@@ -77,20 +104,24 @@ export const TaskRow = memo(function TaskRow({
               overdue && styles.overdue,
             ]}
           >
-            {overdue ? `${t("tasks.overdueLabel")} · ` : ""}
-            {t("tasks.duePrefix", { date: dueLabel })}
+            {task.dueDate
+              ? `${overdue ? `${t("tasks.overdueLabel")} · ` : ""}${t("tasks.duePrefix", { date: dueLabel })}`
+              : t("tasks.noDueDate")}
           </Text>
-        ) : (
-          <Text style={[styles.due, textDirectionStyle(isRtl)]}>
-            {t("tasks.noDueDate")}
-          </Text>
-        )}
+        </View>
       </View>
 
       {categories.length > 0 ? (
         <View style={[styles.categories, rowDirectionStyle(isRtl)]}>
           {categories.map((category) => (
-            <View key={category.id} style={styles.categoryChip}>
+            <View key={category.id} style={[styles.categoryChip, rowDirectionStyle(isRtl)]}>
+              <View
+                testID={`task-category-dot-${category.id}`}
+                style={[
+                  styles.categoryDot,
+                  { backgroundColor: category.color ?? colors.foregroundSubtle },
+                ]}
+              />
               <Text
                 numberOfLines={1}
                 style={[styles.categoryLabel, textDirectionStyle(isRtl)]}
@@ -100,7 +131,7 @@ export const TaskRow = memo(function TaskRow({
             </View>
           ))}
           {extraCategories > 0 ? (
-            <Text style={styles.categoryMore}>
+            <Text style={[styles.categoryMore, textDirectionStyle(isRtl)]}>
               {t("tasks.categoriesMore", { count: extraCategories })}
             </Text>
           ) : null}
@@ -113,7 +144,7 @@ export const TaskRow = memo(function TaskRow({
 function createStyles(colors: ColorTokens) {
   return StyleSheet.create({
     row: {
-      gap: spacing.sm,
+      gap: spacing.md,
       paddingVertical: spacing.lg,
       paddingHorizontal: spacing.lg,
       backgroundColor: colors.surface,
@@ -121,13 +152,19 @@ function createStyles(colors: ColorTokens) {
       borderColor: colors.border,
       borderRadius: radii.lg,
       borderCurve: "continuous",
+      boxShadow: shadows.card,
     },
     pressed: {
       backgroundColor: colors.surfaceMuted,
     },
+    titleLine: {
+      alignItems: "flex-start",
+      gap: spacing.sm,
+    },
     title: {
       ...typography.body,
       flex: 1,
+      minWidth: 0,
       fontWeight: "700",
       color: colors.foreground,
     },
@@ -135,6 +172,22 @@ function createStyles(colors: ColorTokens) {
       flexWrap: "wrap",
       alignItems: "center",
       gap: spacing.sm,
+    },
+    metaPill: {
+      minHeight: 28,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: spacing.xs,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xxs,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surfaceMuted,
+    },
+    overduePill: {
+      borderColor: colors.destructiveBorder,
+      backgroundColor: colors.destructiveBackground,
     },
     priority: {
       ...typography.small,
@@ -146,7 +199,7 @@ function createStyles(colors: ColorTokens) {
       color: colors.foregroundMuted,
     },
     overdue: {
-      color: colors.error,
+      color: colors.destructive,
       fontWeight: "700",
     },
     categories: {
@@ -155,13 +208,21 @@ function createStyles(colors: ColorTokens) {
       gap: spacing.xs,
     },
     categoryChip: {
-      maxWidth: 140,
+      maxWidth: 180,
+      minHeight: 28,
+      alignItems: "center",
+      gap: spacing.xs,
       paddingHorizontal: spacing.sm,
       paddingVertical: spacing.xxs,
       borderRadius: radii.pill,
       backgroundColor: colors.surfaceMuted,
       borderWidth: 1,
       borderColor: colors.border,
+    },
+    categoryDot: {
+      width: 8,
+      height: 8,
+      borderRadius: radii.pill,
     },
     categoryLabel: {
       ...typography.small,

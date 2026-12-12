@@ -141,7 +141,7 @@ function createStyles(colors: ColorTokens) {
       backgroundColor: colors.surface,
     },
     optionSelected: {
-      borderColor: colors.primary,
+      borderColor: colors.primaryMuted,
       backgroundColor: colors.primarySoft,
     },
     pressed: {

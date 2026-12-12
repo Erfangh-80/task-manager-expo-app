@@ -94,9 +94,13 @@ describe("HomeScreen", () => {
     await tokenStorage.setRefreshToken("stored-token");
 
     await render(<HomeScreen />, { wrapper: Providers });
-    await waitFor(() => expect(screen.getByTestId("home-logout")).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId("home-account-menu-trigger")).toBeTruthy(),
+    );
 
-    await fireEvent.press(screen.getByTestId("home-logout"));
+    await fireEvent.press(screen.getByTestId("home-account-menu-trigger"));
+    await waitFor(() => expect(screen.getByTestId("home-menu-logout")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("home-menu-logout"));
 
     await waitFor(() => expect(logoutMock).toHaveBeenCalledWith("access-1"));
     await expect(tokenStorage.getRefreshToken()).resolves.toBeNull();

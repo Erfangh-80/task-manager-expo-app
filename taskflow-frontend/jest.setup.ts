@@ -1,3 +1,6 @@
+// Keep API-client tests deterministic without requiring a device or live API.
+process.env.EXPO_PUBLIC_API_BASE_URL = "http://localhost:3000";
+
 const mockSecureStore = new Map<string, string>();
 
 jest.mock("expo-secure-store", () => ({
