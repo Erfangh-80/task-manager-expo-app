@@ -70,6 +70,23 @@ function pressableStyle(testID: string) {
   );
 }
 
+function renderCategoryMultiSelect() {
+  return render(
+    <ThemeProvider initialMode="dark">
+      <I18nProvider>
+        <CategoryMultiSelect
+          categories={categories}
+          selectedIds={["cat-work"]}
+          onToggle={jest.fn()}
+          status="success"
+          onRetry={jest.fn()}
+          testID="category-select"
+        />
+      </I18nProvider>
+    </ThemeProvider>,
+  );
+}
+
 describe("task filter disclosure and selected states", () => {
   it("keeps the common status/priority controls visible and collapses secondary controls", async () => {
     await renderFilters();
@@ -131,22 +148,7 @@ describe("task filter disclosure and selected states", () => {
   });
 
   it("keeps category selection perceivable with a soft surface and a checked box", async () => {
-    const onToggle = jest.fn();
-
-    await render(
-      <ThemeProvider initialMode="dark">
-        <I18nProvider>
-          <CategoryMultiSelect
-            categories={categories}
-            selectedIds={["cat-work"]}
-            onToggle={onToggle}
-            status="success"
-            onRetry={jest.fn()}
-            testID="category-select"
-          />
-        </I18nProvider>
-      </ThemeProvider>,
-    );
+    await renderCategoryMultiSelect();
 
     const option = screen.getByTestId("category-select-option-cat-work");
     expect(option.props.accessibilityState).toMatchObject({ checked: true });
@@ -155,5 +157,18 @@ describe("task filter disclosure and selected states", () => {
       borderColor: darkColors.primaryMuted,
     });
     expect(screen.getByText("✓")).toBeTruthy();
+  });
+
+  it("uses a native-supported category heading while preserving individual checkbox semantics", async () => {
+    await renderCategoryMultiSelect();
+
+    const container = screen.getByTestId("category-select");
+    const option = screen.getByTestId("category-select-option-cat-work");
+
+    expect(container.props.accessibilityRole).toBeUndefined();
+    expect(screen.getByRole("header")).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", { name: "Work", checked: true }),
+    ).toBe(option);
   });
 });
