@@ -1,0 +1,82 @@
+import type { Request, RequestHandler } from "express";
+
+import { HttpError } from "../../shared/http-error";
+import { toSessionDto, toUserDto } from "./auth.mappers";
+import { loginSchema, registerSchema } from "./auth.schemas";
+import { DuplicateEmailError, authService } from "./auth.service";
+
+function requestMetadata(request: Request): {
+  ip: string | null;
+  userAgent: string | null;
+} {
+  return {
+    ip: request.ip ?? null,
+    userAgent: request.get("user-agent") ?? null,
+  };
+}
+
+export const register: RequestHandler = async (request, response) => {
+  const input = registerSchema.parse(request.body);
+
+  try {
+    const user = await authService.register(input);
+    response.status(201).json({ user: toUserDto(user) });
+  } catch (error) {
+    if (error instanceof DuplicateEmailError) {
+      throw new HttpError(409, "Email is already registered", "EMAIL_TAKEN");
+    }
+
+    throw error;
+  }
+};
+
+export const login: RequestHandler = async (request, response) => {
+  const input = loginSchema.parse(request.body);
+  const result = await authService.login({ ...input, ...requestMetadata(request) });
+
+  if (result.kind === "invalid") {
+    throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
+  }
+
+  response.status(200).json({
+    accessToken: result.accessToken,
+    refreshToken: result.refreshToken,
+    session: toSessionDto(result.session),
+    user: toUserDto(result.user),
+  });
+};
+
+export const refresh: RequestHandler = async (request, response) => {
+  const body = request.body as { refreshToken?: unknown } | undefined;
+  const rawToken = body?.refreshToken;
+
+  if (typeof rawToken !== "string" || rawToken.length === 0) {
+    throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
+  }
+
+  const result = await authService.refresh(rawToken, requestMetadata(request));
+
+  if (result.kind === "invalid") {
+    throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
+  }
+
+  if (result.kind === "reuse") {
+    throw new HttpError(401, "Session compromised", "SESSION_COMPROMISED");
+  }
+
+  response.status(200).json({
+    accessToken: result.accessToken,
+    refreshToken: result.refreshToken,
+  });
+};
+
+export const logout: RequestHandler = async (request, response) => {
+  const auth = request.auth;
+
+  if (!auth) {
+    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+  }
+
+  await authService.logout(auth.userId, auth.sessionId);
+  response.status(204).send();
+};
