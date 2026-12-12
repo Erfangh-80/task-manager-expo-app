@@ -46,9 +46,17 @@ describe("resetDatabase safety guard", () => {
     expect(executeRawUnsafeMock).toHaveBeenCalledWith(
       expect.stringContaining("TRUNCATE TABLE"),
     );
-    expect(queryRawUnsafeMock.mock.invocationCallOrder[0]).toBeLessThan(
-      executeRawUnsafeMock.mock.invocationCallOrder[0],
-    );
+    const identityCheckOrder = queryRawUnsafeMock.mock.invocationCallOrder[0];
+    const truncateOrder = executeRawUnsafeMock.mock.invocationCallOrder[0];
+
+    expect(identityCheckOrder).toBeDefined();
+    expect(truncateOrder).toBeDefined();
+
+    if (identityCheckOrder === undefined || truncateOrder === undefined) {
+      throw new Error("Expected identity-check and truncation calls to be recorded.");
+    }
+
+    expect(identityCheckOrder).toBeLessThan(truncateOrder);
   });
 
   it("does not truncate when Prisma is connected to another database", async () => {

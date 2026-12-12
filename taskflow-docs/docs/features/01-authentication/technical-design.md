@@ -1839,7 +1839,7 @@ The existing `taskflow-frontend/__tests__/home-screen.test.tsx` must be updated 
 
 | Variable | Required | Example | Purpose |
 |---|---|---|---|
-| `EXPO_PUBLIC_API_BASE_URL` | No | `http://localhost:3000` | Existing public API base URL. No secrets. |
+| `EXPO_PUBLIC_API_BASE_URL` | No | `https://api.example.com` | Optional public API origin. If unset, web uses same-origin API paths (Metro proxies in development; production hosting supplies a reverse proxy) and native Expo Go derives the backend host from Metro. Loopback URLs are ignored on web. This is public configuration; no secrets. |
 
 SecureStore keys (not environment variables):
 

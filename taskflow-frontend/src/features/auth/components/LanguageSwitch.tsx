@@ -2,13 +2,17 @@ import { Pressable, StyleSheet, Text } from "react-native";
 
 import { useI18n } from "../../../i18n";
 import {
-  colors,
+  layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 
 export function LanguageSwitch() {
+  const styles = useThemedStyles(createStyles);
+
   const { locale, setLocale, t } = useI18n();
   const isPersian = locale === "fa";
 
@@ -32,24 +36,26 @@ export function LanguageSwitch() {
   );
 }
 
-const styles = StyleSheet.create({
-  button: {
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surface,
-  },
-  pressed: {
-    backgroundColor: colors.primarySoft,
-  },
-  label: {
-    ...typography.label,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    button: {
+      minWidth: layout.minTouchTarget,
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surface,
+    },
+    pressed: {
+      backgroundColor: colors.primarySoft,
+    },
+    label: {
+      ...typography.label,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+  });
+}

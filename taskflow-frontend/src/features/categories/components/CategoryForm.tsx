@@ -2,7 +2,8 @@ import { StyleSheet, Text, View } from "react-native";
 
 import type { MessageKey } from "../../../i18n";
 import { textDirectionStyle, useI18n } from "../../../i18n";
-import { colors, spacing, typography } from "../../../theme/tokens";
+import { spacing, typography, type ColorTokens } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import { FormError } from "../../auth/components/FormError";
 import { FormField } from "../../auth/components/FormField";
 import { SubmitButton } from "../../auth/components/SubmitButton";
@@ -39,6 +40,8 @@ export function CategoryForm({
   onSubmit,
   testID = "category-form",
 }: CategoryFormProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const counter = t("categories.counter", {
     count: categoryNameLength(name.trim()),
@@ -95,16 +98,18 @@ export function CategoryForm({
   );
 }
 
-const styles = StyleSheet.create({
-  form: {
-    gap: spacing.lg,
-  },
-  counter: {
-    ...typography.small,
-    marginTop: -spacing.sm,
-    color: colors.foregroundSubtle,
-  },
-  counterOver: {
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    form: {
+      gap: spacing.lg,
+    },
+    counter: {
+      ...typography.small,
+      marginTop: -spacing.sm,
+      color: colors.foregroundSubtle,
+    },
+    counterOver: {
+      color: colors.error,
+    },
+  });
+}

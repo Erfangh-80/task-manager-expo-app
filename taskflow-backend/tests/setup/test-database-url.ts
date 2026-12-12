@@ -143,8 +143,23 @@ export function resolveTestDatabaseUrl(): string {
 
 interface TestDatabaseProbe {
   connect(): Promise<void>;
-  query(query: string): Promise<{ rows: TestDatabaseIdentity[] }>;
+  query(query: string): Promise<{ rows: unknown[] }>;
   end(): Promise<void>;
+}
+
+function isTestDatabaseIdentity(value: unknown): value is TestDatabaseIdentity {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const identity = value as Record<string, unknown>;
+
+  return (
+    typeof identity.databaseName === "string" &&
+    typeof identity.username === "string" &&
+    typeof identity.schemaName === "string" &&
+    (typeof identity.serverAddress === "string" || identity.serverAddress === null)
+  );
 }
 
 function createTestDatabaseProbe(connectionString: string): TestDatabaseProbe {
@@ -154,9 +169,11 @@ function createTestDatabaseProbe(connectionString: string): TestDatabaseProbe {
   });
 
   return {
-    connect: () => client.connect(),
+    async connect() {
+      await client.connect();
+    },
     async query(query) {
-      const result = await client.query<TestDatabaseIdentity>(query);
+      const result = await client.query(query);
       return { rows: result.rows };
     },
     end: () => client.end(),
@@ -230,7 +247,7 @@ export async function verifyTestDatabaseConnection(
     await client.connect();
     connected = true;
 
-    const result = await client.query<TestDatabaseIdentity>(
+    const result = await client.query(
       "SELECT current_database() AS \"databaseName\", " +
         "current_user AS \"username\", " +
         "current_schema() AS \"schemaName\", " +
@@ -238,7 +255,7 @@ export async function verifyTestDatabaseConnection(
     );
     const identity = result.rows[0];
 
-    if (!identity) {
+    if (!isTestDatabaseIdentity(identity)) {
       throw new TestDatabaseSafetyError(
         "PostgreSQL did not return its database identity.",
       );

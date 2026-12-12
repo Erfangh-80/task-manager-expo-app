@@ -16,13 +16,14 @@ import {
   useI18n,
 } from "../../../i18n";
 import {
-  colors,
   layout,
   radii,
   shadows,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import { LanguageSwitch } from "./LanguageSwitch";
 
 interface AuthScreenProps extends PropsWithChildren {
@@ -32,6 +33,8 @@ interface AuthScreenProps extends PropsWithChildren {
 }
 
 export function AuthScreen({ title, subtitle, footer, children }: AuthScreenProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { isRtl } = useI18n();
   const insets = useSafeAreaInsets();
 
@@ -80,50 +83,52 @@ export function AuthScreen({ title, subtitle, footer, children }: AuthScreenProp
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  scroll: {
-    flex: 1,
-  },
-  content: {
-    flexGrow: 1,
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-  },
-  inner: {
-    width: "100%",
-    maxWidth: layout.maxContentWidth,
-    alignSelf: "center",
-    gap: spacing.xxl,
-  },
-  topBar: {
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-    paddingHorizontal: spacing.xs,
-  },
-  card: {
-    gap: spacing.xl,
-    padding: spacing.xxl,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.xxl,
-    borderCurve: "continuous",
-    boxShadow: shadows.card,
-  },
-  header: {
-    gap: spacing.sm,
-  },
-  title: {
-    ...typography.title,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.subtitle,
-    color: colors.foregroundMuted,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    scroll: {
+      flex: 1,
+    },
+    content: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+    },
+    inner: {
+      width: "100%",
+      maxWidth: layout.maxContentWidth,
+      alignSelf: "center",
+      gap: spacing.xxl,
+    },
+    topBar: {
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.md,
+      paddingHorizontal: spacing.xs,
+    },
+    card: {
+      gap: spacing.xl,
+      padding: spacing.xxl,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.xxl,
+      borderCurve: "continuous",
+      boxShadow: shadows.card,
+    },
+    header: {
+      gap: spacing.sm,
+    },
+    title: {
+      ...typography.title,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.subtitle,
+      color: colors.foregroundMuted,
+    },
+  });
+}

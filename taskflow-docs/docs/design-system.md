@@ -1,0 +1,99 @@
+# TaskFlow frontend design system
+
+| Field | Value |
+|---|---|
+| Status | Implemented in the current frontend; palette values are provisional pending the supplied visual reference. |
+| Scope | Existing authentication, home, categories, tasks, Trash and app-shell UI. This is a presentation-layer harmonization; no backend API, schema, migration or task/category business behavior is changed. |
+| Sources | `taskflow-frontend/src/theme/tokens.ts`, `ThemeProvider.tsx`, `components/ui/`, and the existing `src/i18n/` provider. |
+| Last updated | 2026-12-12 |
+
+## 1. Visual direction and reference status
+
+TaskFlow uses a calm productivity aesthetic: a purple/indigo primary, soft lavender canvas, clear white/dark surfaces, readable text hierarchy, restrained borders and elevation, and generous spacing. Green and teal are not the product identity. The existing category swatch palette still permits user-selected teal/green tags; those colors describe category metadata and are not applied as brand accents.
+
+The multi-screen visual reference described in the request was not present in the message payload or repository assets during this implementation. Exact pixel or color matching to that image therefore cannot be verified. The values below are explicit provisional choices based on the requested purple/indigo direction and the existing centralized token module. Replace/tune them against the source mockup when it is available; do not describe these values as extracted from it.
+
+## 2. Color tokens
+
+Components consume semantic colors through `useTheme()` / `useThemedStyles()` rather than fixed light colors. `ThemeProvider` supports `system`, `light`, and `dark`; the preference is persisted through the existing preferences store. The root status bar follows the resolved theme.
+
+| Semantic token | Light | Dark | Intended use |
+|---|---|---|---|
+| `primary` | `#6D4AFF` | `#9B8CFF` | Main actions, selected states, links |
+| `primaryPressed` | `#5734E6` | `#8A79FF` | Pressed primary action |
+| `primarySoft` | `#EEEBFF` | `#2A2350` | Selected/quiet accent surface |
+| `background` | `#F7F5FF` | `#0E0B1A` | Screen canvas |
+| `surface` | `#FFFFFF` | `#171327` | Cards, fields and dialog surfaces |
+| `surfaceElevated` | `#FFFFFF` | `#1F1A33` | Menus and elevated surfaces |
+| `surfaceMuted` | `#F4F2FB` | `#211B36` | Inputs and secondary surfaces |
+| `foreground` | `#17123B` | `#F5F2FF` | Primary text |
+| `foregroundMuted` | `#625D78` | `#B7B0D0` | Supporting text |
+| `border` | `#E7E2F4` | `#2C2644` | Subtle separators and outlines |
+| `success` | `#15803D` | `#6EE7A0` | Success feedback |
+| `warning` | `#B45309` | `#FBBF24` | Warning feedback |
+| `destructive` | `#DC2626` | `#F87171` | Destructive actions and errors |
+| `focusRing` | `rgba(109, 74, 255, 0.18)` | `rgba(155, 140, 255, 0.28)` | Keyboard/web focus treatment |
+
+The complete semantic palette, including info, disabled, overlay and tab-bar colors, is defined in `src/theme/tokens.ts`. Task status and priority continue to use text labels and borders/surfaces; color is not the sole signal.
+
+## 3. Type, spacing, shape and elevation
+
+The system uses the platform/system font stack so Persian glyphs retain native fallback coverage; no font dependency or font asset was added.
+
+- **Type scale:** display 32/40, heading 26/34 and 22/30, section heading 18/26, body 15/23, small 13/20, caption 12/18; button and label weights are semibold/bold. Values are font-size/line-height in React Native logical units.
+- **Spacing:** `xxs 2`, `xs 4`, `sm 8`, `md 12`, `lg 16`, `xl 20`, `xxl 24`, `xxxl 32`, `huge 40`.
+- **Radii:** `sm 10`, `md 14`, `lg 18`, `xl 22`, `xxl 28`; pills use a large circular radius. Cards use a continuous 20 px radius and controls use 14 px by default.
+- **Elevation:** restrained card shadow `0 10px 30px rgba(46, 26, 107, 0.08)`, elevated surface `0 18px 44px rgba(46, 26, 107, 0.14)`, and FAB shadow `0 12px 28px rgba(109, 74, 255, 0.34)`. Theme-specific surfaces/borders provide separation in dark mode.
+- **Content width:** forms use a 480 px maximum width on wide viewports while remaining full-width on mobile.
+
+All tokens are centralized in `src/theme/tokens.ts`; component style factories consume the active `ColorTokens` object.
+
+## 4. Shared components and icon strategy
+
+The frontend reuses `FormField`, `SubmitButton`, `FormError`, `ConfirmDialog`, `LoadingScreen`, `Brand` and the existing `Icon` component. `IconButton` is the shared theme-aware icon-only control. `Icon` remains the platform-independent local icon set; it now includes eye/eye-off symbols for password visibility and the existing navigation/action glyphs are reused for the app shell. The installed `expo-symbols` package was inspected; no additional icon package or duplicate icon system was introduced.
+
+Every password field owns its own reveal state. The accessible button swaps eye/eye-off icons and localized “Show password” / “Hide password” names, without changing the input value, focus, validation or submission behavior. Passwords are not logged or placed in accessibility labels.
+
+## 5. App shell and navigation
+
+The authenticated shell provides four localized destinations:
+
+| Destination | Route | Purpose |
+|---|---|---|
+| Home | `/(app)/home` | Existing authenticated landing page and entry points |
+| Tasks | `/(app)/tasks` | Existing task list and filters |
+| Categories | `/(app)/categories` | Existing category list |
+| More | `/(app)/more` | Language, appearance and existing sign-out action |
+
+A floating create action is shown on the task list (new task) and category list (new category), not on unrelated pages. The bar is omitted on nested forms, task detail, Trash and auth routes so the existing back/keyboard/safe-area behavior remains intact. Route names, auth redirects, task/category API calls and deep-link paths are unchanged; `/more` is a new preferences-only route. This More screen is not a Dashboard or Feature 04 implementation.
+
+## 6. Localization, direction and date invariants
+
+- Persian (`fa`) remains the default and RTL; English (`en`) remains LTR.
+- The existing `I18nProvider` and translations remain the only localization system. The More page exposes accessible Persian/English radio choices; the existing compact language switch remains on auth/home surfaces.
+- Text direction uses `textDirectionStyle`, machine-readable inputs retain their LTR override, and horizontal navigation/rows mirror through `rowDirectionStyle`.
+- Jalali display and Gregorian `YYYY-MM-DD` API/storage semantics are unchanged. No date parsing, task filtering, sorting or due-date business logic was refactored.
+- Authentication restore, protected routes, redirects, API contracts, and Task Management routes remain unchanged.
+
+## 7. Accessibility and interaction
+
+- Shared icon-only controls expose a localized accessibility name, button role, selected/disabled state where appropriate, and a minimum 48 logical-unit target.
+- Navigation uses tab/tablist semantics, localized labels and a selected state. The FAB has a localized action name and a 56 × 56 target.
+- Language/theme choices expose radio roles and selected states. Form errors remain alerts/live regions; fields retain their labels, hints and validation feedback.
+- Direction is conveyed by layout/text direction rather than color. Status/priority continue to include text. Pressed, disabled, loading, empty and error states remain present.
+- Theme changes recompute component styles; dialogs, loading, forms, categories, tasks, navigation and auth screens use the active palette instead of a module-level light-only color object.
+
+## 8. Validation and remaining review
+
+Validated on Node.js `24.24.0` and npm `11.21.3`:
+
+| Check | Result |
+|---|---|
+| Frontend `npm test -- --watch=false` | **Passed:** 29 suites / 172 tests, including password visibility/focus, language/theme selections, theme recoloring, navigation destinations/active state/RTL layout, FAB routing, and same-origin web API URL resolution. |
+| Frontend `npm run typecheck` | **Passed.** |
+| Frontend `npm run lint` | **Passed** with no warnings. |
+| Frontend `npm run build` | **Passed:** Expo web export; no native/device build was run. |
+| Backend lint and focused test-DB safety tests | **Passed:** lint; 3 files / 10 unit tests. The database probes are mocked; no PostgreSQL connection or migration was run. |
+| Backend full typecheck | **Blocked / not green:** Prisma generation could not fetch the engine checksum because the sandbox TLS connection to `binaries.prisma.sh` failed; direct `tsc --noEmit` is blocked by the absent ignored generated Prisma client. Details are recorded in Feature 03's technical design and the system architecture. |
+
+Automated checks do not replace iOS/Android device review or confirmation against the missing source mockup. Exact palette values remain provisional until reviewed against that image.

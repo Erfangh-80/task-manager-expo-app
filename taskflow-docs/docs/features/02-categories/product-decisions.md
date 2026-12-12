@@ -500,7 +500,7 @@ These items are Important or Deferred. They do not prevent the initial Technical
 - **B** gives power users flexibility at the cost of more UI and validation.
 - **C** is not justified for a small category feature.
 
-**Recommendation (proposal only — not approved):** **A — curated preset palette plus “No color”; no free hex input in the MVP.** Justification: it keeps the form simple and accessible, avoids invalid input, and matches the existing teal/warm design tokens. The API format decision (`OQ-CAT-03`) remains broader so custom colors can be added later without a contract change.
+**Recommendation (proposal only — not approved):** **A — curated preset palette plus “No color”; no free hex input in the MVP.** Justification: it keeps the form simple and accessible, avoids invalid input, and matches the existing curated category swatch palette. The app-wide purple/indigo theme is a separate brand treatment; category colors remain user-selected metadata. The API format decision (`OQ-CAT-03`) remains broader so custom colors can be added later without a contract change.
 
 **Impact:**
 

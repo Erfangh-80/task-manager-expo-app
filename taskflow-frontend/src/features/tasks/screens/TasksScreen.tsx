@@ -13,14 +13,16 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import type { MessageKey } from "../../../i18n";
+import { IconButton } from "../../../components/ui/IconButton";
 import { useAuth } from "../../auth/state/AuthProvider";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import type { Task, TaskPriority, TaskSort, TaskStatus } from "../types";
 import { TasksEmptyState } from "../components/TasksEmptyState";
 import { TasksErrorState } from "../components/TasksErrorState";
@@ -50,6 +52,8 @@ function nextSort(current: TaskSort): TaskSort {
 }
 
 function Separator() {
+  const styles = useThemedStyles(createStyles);
+
   return <View style={styles.separator} />;
 }
 
@@ -81,6 +85,9 @@ function validateDateFilters(
 }
 
 export function TasksScreen() {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const { state: authState } = useAuth();
   const router = useRouter();
@@ -277,23 +284,17 @@ export function TasksScreen() {
       testID="tasks-screen"
       style={[
         styles.root,
-        { paddingTop: insets.top, paddingBottom: insets.bottom },
+        { paddingTop: insets.top },
       ]}
     >
       <View style={[styles.header, rowDirectionStyle(isRtl)]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.back")}
+        <IconButton
+          name="chevron"
+          direction={isRtl ? "end" : "start"}
+          label={t("tasks.back")}
           testID="tasks-back"
-          hitSlop={8}
           onPress={() => router.back()}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.backGlyph}>{isRtl ? "›" : "‹"}</Text>
-        </Pressable>
+        />
 
         <View style={styles.headerText}>
           <Text style={[styles.title, textDirectionStyle(isRtl)]}>
@@ -304,34 +305,13 @@ export function TasksScreen() {
           </Text>
         </View>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.trash.title")}
+        <IconButton
+          name="trash"
+          label={t("tasks.trash.title")}
           testID="tasks-trash-link"
-          hitSlop={8}
           onPress={handleTrash}
-          style={({ pressed }) => [
-            styles.iconButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.trashGlyph}>♻</Text>
-        </Pressable>
+        />
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("tasks.add")}
-          testID="tasks-add"
-          hitSlop={8}
-          onPress={handleAdd}
-          style={({ pressed }) => [
-            styles.iconButton,
-            styles.addButton,
-            pressed && styles.iconButtonPressed,
-          ]}
-        >
-          <Text style={styles.addGlyph}>+</Text>
-        </Pressable>
       </View>
 
       <View style={styles.filtersContainer}>
@@ -499,151 +479,127 @@ export function TasksScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 24,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  iconButton: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  addButton: {
-    backgroundColor: colors.primarySoft,
-  },
-  iconButtonPressed: {
-    opacity: 0.7,
-  },
-  backGlyph: {
-    fontSize: 28,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  addGlyph: {
-    fontSize: 26,
-    lineHeight: 30,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  trashGlyph: {
-    fontSize: 20,
-    lineHeight: 24,
-    color: colors.foregroundMuted,
-  },
-  filtersContainer: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.md,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  refreshError: {
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.md,
-    marginHorizontal: spacing.xl,
-    marginBottom: spacing.sm,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.errorBorder,
-    borderRadius: radii.md,
-    backgroundColor: colors.errorBackground,
-  },
-  refreshErrorLabel: {
-    ...typography.small,
-    flex: 1,
-    color: colors.error,
-  },
-  refreshErrorRetry: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-  },
-  refreshErrorRetryLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  loadingLabel: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  listContent: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxxl,
-    paddingTop: spacing.sm,
-  },
-  listContentEmpty: {
-    flexGrow: 1,
-    justifyContent: "center",
-  },
-  summary: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-    marginBottom: spacing.sm,
-  },
-  separator: {
-    height: spacing.md,
-  },
-  footer: {
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.xl,
-  },
-  footerLabel: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-    textAlign: "center",
-  },
-  retryButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  retryLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  refreshNotice: {
-    ...typography.small,
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.sm,
-    color: colors.foregroundMuted,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    headerText: {
+      flex: 1,
+      gap: spacing.xxs,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 24,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    iconButtonPressed: {
+      opacity: 0.7,
+    },
+    filtersContainer: {
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.md,
+    },
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    refreshError: {
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: spacing.md,
+      marginHorizontal: spacing.xl,
+      marginBottom: spacing.sm,
+      padding: spacing.md,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+      borderRadius: radii.md,
+      backgroundColor: colors.errorBackground,
+    },
+    refreshErrorLabel: {
+      ...typography.small,
+      flex: 1,
+      color: colors.error,
+    },
+    refreshErrorRetry: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+    },
+    refreshErrorRetryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    loadingLabel: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    listContent: {
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.xxxl,
+      paddingTop: spacing.sm,
+    },
+    listContentEmpty: {
+      flexGrow: 1,
+      justifyContent: "center",
+    },
+    summary: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+      marginBottom: spacing.sm,
+    },
+    separator: {
+      height: spacing.md,
+    },
+    footer: {
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingVertical: spacing.xl,
+    },
+    footerLabel: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+      textAlign: "center",
+    },
+    retryButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    retryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    refreshNotice: {
+      ...typography.small,
+      paddingHorizontal: spacing.xl,
+      paddingBottom: spacing.sm,
+      color: colors.foregroundMuted,
+    },
+  });
+}

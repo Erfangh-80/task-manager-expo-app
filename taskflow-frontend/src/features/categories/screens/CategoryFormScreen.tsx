@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { ConfirmDialog } from "../../../components/ConfirmDialog";
+import { IconButton } from "../../../components/ui/IconButton";
 import type { MessageKey } from "../../../i18n";
 import {
   rowDirectionStyle,
@@ -22,12 +23,13 @@ import {
 } from "../../../i18n";
 import { ApiError } from "../../../lib/api-client";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { useAuth } from "../../auth/state/AuthProvider";
 import { createCategoriesApi } from "../api/categories-api";
 import { CategoryForm } from "../components/CategoryForm";
@@ -60,24 +62,20 @@ function CategoryScreenHeader({
   title: string;
   subtitle: string;
 }) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
 
   return (
     <View style={[styles.header, rowDirectionStyle(isRtl)]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t("categories.back")}
+      <IconButton
+        name="chevron"
+        direction={isRtl ? "end" : "start"}
+        label={t("categories.back")}
         testID="category-form-back"
-        hitSlop={8}
         onPress={() => router.back()}
-        style={({ pressed }) => [
-          styles.iconButton,
-          pressed && styles.iconButtonPressed,
-        ]}
-      >
-        <Text style={styles.backGlyph}>{isRtl ? "›" : "‹"}</Text>
-      </Pressable>
+      />
 
       <View style={styles.headerText}>
         <Text style={[styles.title, textDirectionStyle(isRtl)]}>{title}</Text>
@@ -90,6 +88,8 @@ function CategoryScreenHeader({
 }
 
 function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
   const { requestWithAuth } = useAuth();
@@ -296,6 +296,8 @@ function CategoryFormLayout({
   mode: "create" | "edit";
   children: ReactNode;
 }) {
+  const styles = useThemedStyles(createStyles);
+
   const { t } = useI18n();
   const insets = useSafeAreaInsets();
 
@@ -344,6 +346,9 @@ function CreateCategoryScreen() {
 }
 
 function EditCategoryScreen({ categoryId }: { categoryId: string }) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -428,91 +433,79 @@ export function CategoryFormScreen({
   return <CreateCategoryScreen />;
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  header: {
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-  },
-  headerText: {
-    flex: 1,
-    gap: spacing.xxs,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 24,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  subtitle: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  iconButton: {
-    width: layout.minTouchTarget,
-    height: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.md,
-  },
-  iconButtonPressed: {
-    opacity: 0.7,
-  },
-  backGlyph: {
-    fontSize: 28,
-    lineHeight: 32,
-    color: colors.foreground,
-  },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.md,
-    padding: spacing.xl,
-  },
-  loadingLabel: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  content: {
-    paddingHorizontal: spacing.xl,
-    paddingTop: spacing.md,
-    gap: spacing.xxxl,
-  },
-  dangerSection: {
-    gap: spacing.sm,
-    paddingTop: spacing.xl,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  dangerTitle: {
-    ...typography.label,
-    color: colors.error,
-  },
-  dangerBody: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  dangerButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.errorBorder,
-    backgroundColor: colors.errorBackground,
-  },
-  dangerButtonPressed: {
-    opacity: 0.85,
-  },
-  dangerButtonLabel: {
-    ...typography.button,
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
+    header: {
+      alignItems: "center",
+      gap: spacing.md,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+    },
+    headerText: {
+      flex: 1,
+      gap: spacing.xxs,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 24,
+      lineHeight: 32,
+      color: colors.foreground,
+    },
+    subtitle: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+
+    centered: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.md,
+      padding: spacing.xl,
+    },
+    loadingLabel: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    content: {
+      paddingHorizontal: spacing.xl,
+      paddingTop: spacing.md,
+      gap: spacing.xxxl,
+    },
+    dangerSection: {
+      gap: spacing.sm,
+      paddingTop: spacing.xl,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    dangerTitle: {
+      ...typography.label,
+      color: colors.error,
+    },
+    dangerBody: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    dangerButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.errorBorder,
+      backgroundColor: colors.errorBackground,
+    },
+    dangerButtonPressed: {
+      opacity: 0.85,
+    },
+    dangerButtonLabel: {
+      ...typography.button,
+      color: colors.error,
+    },
+  });
+}

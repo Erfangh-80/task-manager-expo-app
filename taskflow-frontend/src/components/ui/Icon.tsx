@@ -22,7 +22,9 @@ export type IconName =
   | "inbox"
   | "alert"
   | "clock"
-  | "lock";
+  | "lock"
+  | "eye"
+  | "eyeOff";
 
 interface IconProps {
   name: IconName;
@@ -692,6 +694,45 @@ export function Icon({
               borderTopRightRadius: 5 * unit,
             }}
           />
+        </>
+      );
+      break;
+    case "eye":
+    case "eyeOff":
+      content = (
+        <>
+          <View
+            style={{
+              width: 19 * unit,
+              height: 12 * unit,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: 10 * unit,
+              transform: [{ scaleY: 0.78 }],
+            }}
+          />
+          <View
+            style={{
+              position: "absolute",
+              width: 5 * unit,
+              height: 5 * unit,
+              borderWidth: stroke,
+              borderColor: color,
+              borderRadius: 3 * unit,
+            }}
+          />
+          {name === "eyeOff" ? (
+            <View
+              style={{
+                position: "absolute",
+                width: 24 * unit,
+                height: stroke,
+                borderRadius: stroke,
+                backgroundColor: color,
+                transform: [{ rotate: "-42deg" }],
+              }}
+            />
+          ) : null}
         </>
       );
       break;

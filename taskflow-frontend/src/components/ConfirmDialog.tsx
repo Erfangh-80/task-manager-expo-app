@@ -9,13 +9,14 @@ import {
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../i18n";
 import {
-  colors,
   layout,
   radii,
   shadows,
   spacing,
   typography,
+  type ColorTokens,
 } from "../theme/tokens";
+import { useThemedStyles, useTheme } from "../theme/ThemeProvider";
 
 interface ConfirmDialogProps {
   visible: boolean;
@@ -44,6 +45,9 @@ export function ConfirmDialog({
   onConfirm,
   testID = "confirm-dialog",
 }: ConfirmDialogProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { isRtl } = useI18n();
 
   return (
@@ -124,73 +128,75 @@ export function ConfirmDialog({
   );
 }
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-  },
-  card: {
-    width: "100%",
-    maxWidth: 400,
-    gap: spacing.lg,
-    padding: spacing.xxl,
-    backgroundColor: colors.surface,
-    borderRadius: radii.xxl,
-    borderCurve: "continuous",
-    boxShadow: shadows.card,
-  },
-  title: {
-    ...typography.title,
-    fontSize: 22,
-    lineHeight: 30,
-    color: colors.foreground,
-  },
-  body: {
-    ...typography.body,
-    color: colors.foregroundMuted,
-  },
-  error: {
-    ...typography.small,
-    color: colors.error,
-  },
-  actions: {
-    gap: spacing.md,
-  },
-  button: {
-    minHeight: layout.minTouchTarget,
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    borderCurve: "continuous",
-  },
-  cancelButton: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-  },
-  confirmButton: {
-    backgroundColor: colors.error,
-    borderColor: colors.error,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  cancelLabel: {
-    ...typography.button,
-    color: colors.foreground,
-  },
-  confirmLabel: {
-    ...typography.button,
-    color: colors.onPrimary,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    overlay: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      padding: spacing.xl,
+      backgroundColor: colors.overlay,
+    },
+    card: {
+      width: "100%",
+      maxWidth: 400,
+      gap: spacing.lg,
+      padding: spacing.xxl,
+      backgroundColor: colors.surface,
+      borderRadius: radii.xxl,
+      borderCurve: "continuous",
+      boxShadow: shadows.card,
+    },
+    title: {
+      ...typography.title,
+      fontSize: 22,
+      lineHeight: 30,
+      color: colors.foreground,
+    },
+    body: {
+      ...typography.body,
+      color: colors.foregroundMuted,
+    },
+    error: {
+      ...typography.small,
+      color: colors.error,
+    },
+    actions: {
+      gap: spacing.md,
+    },
+    button: {
+      minHeight: layout.minTouchTarget,
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderRadius: radii.md,
+      borderCurve: "continuous",
+    },
+    cancelButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+    },
+    confirmButton: {
+      backgroundColor: colors.error,
+      borderColor: colors.error,
+    },
+    disabled: {
+      opacity: 0.6,
+    },
+    pressed: {
+      opacity: 0.88,
+    },
+    cancelLabel: {
+      ...typography.button,
+      color: colors.foreground,
+    },
+    confirmLabel: {
+      ...typography.button,
+      color: colors.onPrimary,
+    },
+  });
+}

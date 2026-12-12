@@ -5,7 +5,8 @@ import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { textDirectionStyle, useI18n } from "../../../i18n";
 import type { MessageKey } from "../../../i18n";
-import { colors, spacing, typography } from "../../../theme/tokens";
+import { layout, spacing, typography, type ColorTokens } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import { AuthScreen } from "../components/AuthScreen";
 import { FormError } from "../components/FormError";
 import { FormField } from "../components/FormField";
@@ -16,6 +17,8 @@ import { useAuth } from "../state/AuthProvider";
 import { validateEmail, validatePassword } from "../validation";
 
 export function LoginScreen() {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const { state, login } = useAuth();
   const router = useRouter();
@@ -171,22 +174,24 @@ export function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  form: {
-    gap: spacing.lg,
-  },
-  linkButton: {
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 8,
-  },
-  linkPressed: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  link: {
-    ...typography.body,
-    fontWeight: "600",
-    color: colors.primary,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    form: {
+      gap: spacing.lg,
+    },
+    linkButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 8,
+    },
+    linkPressed: {
+      backgroundColor: colors.surfaceMuted,
+    },
+    link: {
+      ...typography.body,
+      fontWeight: "600",
+      color: colors.primary,
+    },
+  });
+}

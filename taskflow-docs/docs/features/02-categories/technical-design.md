@@ -131,7 +131,7 @@ This design was drafted before Categories and Tasks were implemented. The reposi
 | Edit | Prefilled form; partial update; not-found handling. |
 | Delete | Confirmation modal with explicit “tasks are not deleted” copy. |
 | Localization | Persian default RTL; English LTR. |
-| Accessibility | Labels, roles, states, 44 px targets, contrast-safe color rendering. |
+| Accessibility | Labels, roles, states, 48 logical-unit minimum touch targets, contrast-safe color rendering. |
 
 ### 1.2 Out of scope
 
@@ -193,7 +193,7 @@ flowchart LR
 | Authentication dependency | Reuses the existing auth middleware, access-token contract, `AuthProvider`, and error envelope. | Auth validation is tracked in the architecture document; no separate category auth flow is introduced. |
 | Categories schema | `Category` model, canonicalization function/trigger, uniqueness constraints, and migrations exist. | Prisma generation failed on an engine-download TLS disconnect; Prisma/database validation and migration status remain unverified. |
 | Category API | Authenticated list/search/pagination, create, detail, update, and delete routes exist. | Category schema/cursor unit tests passed within the backend unit run; database-backed route behavior was not integration-tested. |
-| Category frontend | Home entry, list/search, create/edit forms, color selection, loading/empty/error states, and delete confirmation exist. | Covered by the passing frontend suite; typecheck and lint pass. Native/device runtime verification is not implied. |
+| Category frontend | Authenticated Categories destination and create FAB, themed list/search, create/edit forms, color selection, loading/empty/error states, and delete confirmation exist. | Frontend Jest passed 29 suites / 172 tests; typecheck, lint, and Expo web export passed after the design-system harmonization. Native/device runtime verification is not implied. |
 | `task_categories` | Created by the Tasks migration with same-owner composite foreign keys and assignment-only category cascade. | Database constraint/cascade behavior was not integration-tested in this mission. |
 | Product decisions | Current implementation follows recommendations for details that remain open. | All 14 `OQ-CAT-*` questions remain open; implementation does not approve them. |
 | Dashboard | No category/dashboard implementation is included here. | Feature 04 remains not implemented and out of scope. |
@@ -207,7 +207,7 @@ flowchart LR
 5. `requestWithAuth` remains the single authenticated HTTP boundary; Categories does not add a second token/refresh implementation.
 6. `expo-router` exports `useFocusEffect`, which the list screen can use to refresh on focus.
 7. `FlatList` from React Native is the virtualized list. FlashList/LegendList are not installed and are not required for this feature.
-8. No new backend runtime dependency is required. The only possible new frontend dependency is an icon package (`@expo/vector-icons`) if the existing app does not already resolve one; see §7.3.
+8. No new backend or frontend runtime dependency was required. The category screens reuse the local shared `Icon` component and centralized theme tokens.
 9. Category names are plain text; React Native escapes them, and no HTML rendering is used.
 10. The API is stateless; category reads/writes do not require a session lock or transaction beyond the single statement.
 
@@ -1109,7 +1109,7 @@ export function createCategoriesApi(request: AuthenticatedRequest) {
 - Preset palette from `theme/tokens.ts`:
   - Teal, blue, violet, pink, orange, amber, green, slate.
 - “No color” option.
-- Each swatch is a 44×44 Pressable with:
+- Each swatch uses the shared 48×48 logical-unit touch-target minimum with:
   - `accessibilityRole="radio"`
   - `accessibilityState={{ selected }}`
   - an accessible color name
@@ -1175,7 +1175,7 @@ Do not use a toast library; use inline states and accessibility announcements.
 
 - Every interactive element has an accessible name, role, and state.
 - Icon-only buttons use `accessibilityLabel`; decorative icons are hidden from the accessibility tree.
-- Touch targets are at least 44×44 points (`layout.minTouchTarget`).
+- Interactive touch targets are at least 48×48 logical units (`layout.minTouchTarget`).
 - Text contrast is at least 4.5:1 for normal text and 3:1 for large text.
 - Color is not the only identifier:
   - Rows show the category name.
@@ -1188,15 +1188,15 @@ Do not use a toast library; use inline states and accessibility announcements.
 
 ### 4.11 Design system and visual rules
 
-Reuse `theme/tokens.ts`:
+Reuse `theme/tokens.ts` and the shared [`docs/design-system.md`](../../design-system.md):
 
-- `colors.primary` (teal), `colors.surface`, `colors.foreground`, `colors.foregroundMuted`, `colors.border`, `colors.error`.
-- `spacing`, `radii`, `typography`, `layout.minTouchTarget`.
-- Add a `categoryPalette` array with 8 preset colors and i18n keys; do not hard-code hex values in components.
-- Cards use the existing surface/border/radius/shadow language; do not introduce a new visual style.
-- No emoji as structural icons. Use vector icons from `@expo/vector-icons` (planned dependency) or an existing icon set. If icons are unavailable, use text labels with accessible names rather than emoji.
+- Components consume semantic colors through the active theme (`useTheme()` / `useThemedStyles()`); the provisional brand direction is purple/indigo with theme-aware light and dark surfaces. Category swatches remain user-selected metadata colors and are not the brand accent.
+- Reuse `spacing`, `radii`, `typography`, and `layout.minTouchTarget` (48 logical units).
+- Keep the `categoryPalette` array and its localized color names; do not hard-code palette hex values in components.
+- Cards use the shared semantic surface/border/radius/elevation language; do not introduce a feature-only visual style.
+- Use the existing local `Icon` component for structural icons; no new icon dependency is required.
 - No decorative animation that ignores reduced motion. The feature needs no complex animation.
-- Keep the category screens visually consistent with the Authentication screens (teal focus, warm accent, neutral surfaces).
+- Keep the category screens visually consistent with the shared app-wide design system; exact colors remain provisional pending comparison with the unavailable reference mockup.
 
 ### 4.12 Skills inspected and applied
 
@@ -1204,7 +1204,7 @@ The following installed Skills were inspected before this frontend design. `ui-u
 
 | Skill | Files/rules inspected | Applied to this design |
 |---|---|---|
-| `ui-ux-pro-max` | `SKILL.md`; `references/pro-rules.md`; `references/quick-reference.md`; design-system search for “task management productivity mobile categories”; UX searches for “category management empty state list”, “destructive delete confirmation undo”, “productivity task app RTL Persian”. | Accessibility (contrast, labels, focus/pressed states, 44 px targets), empty states with actions, form labels/errors, destructive confirmation, no emoji structural icons, RTL mirroring, reduced-motion-safe UI, consistent teal/warm palette. |
+| `ui-ux-pro-max` | `SKILL.md`; `references/pro-rules.md`; `references/quick-reference.md`; design-system search for “task management productivity mobile categories”; UX searches for “category management empty state list”, “destructive delete confirmation undo”, “productivity task app RTL Persian”. | Accessibility (contrast, labels, focus/pressed states, 48 logical-unit targets), empty states with actions, form labels/errors, destructive confirmation, no emoji structural icons, RTL mirroring, reduced-motion-safe UI, theme-aware purple/indigo direction. |
 | `vercel-react-native-skills` | `SKILL.md`; `rules/list-performance-virtualize.md`; `rules/list-performance-item-memo.md`; `rules/list-performance-callbacks.md`; `rules/ui-pressable.md`; `rules/ui-safe-area-scroll.md`; `rules/react-state-minimize.md`; `rules/rendering-text-in-text-component.md`; `rules/ui-styling.md`. | `FlatList` virtualization instead of `ScrollView` mapping; memoized `CategoryRow`; stable `renderItem`/`keyExtractor` callbacks; `Pressable` with hit slop; safe-area insets; minimal list state; all strings in `Text`; token-based styling. FlashList/LegendList are not installed and are not required. |
 | `tdd` | `SKILL.md`; `tests.md`; `mocking.md`. | Tests at public seams (HTTP endpoints, screen behavior); red-green-refactor slices; no implementation-detail tests; real PostgreSQL integration tests for the trigger/unique constraint. |
 | `security-best-practices` | `SKILL.md`; `references/javascript-express-web-server-security.md`; `references/javascript-general-web-frontend-security.md`. | Authz scoping, Zod validation, parameterized queries, no mass assignment, generic errors, no secret/PII logging, CORS unchanged, rate limiting deferred. |
@@ -1421,7 +1421,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 - Edit prefill, save, `404`.
 - Delete confirmation, cancel, confirm, `404`, error.
 - RTL style assertions (`textAlign`, `writingDirection`, mirrored rows).
-- Accessibility labels/roles/states and 44 px targets.
+- Accessibility labels/roles/states and 48 logical-unit targets.
 - Color picker selection and “No color”.
 
 ### 6.6 Security-specific acceptance criteria
@@ -1500,7 +1500,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 | Action | File |
 |---|---|
-| Modify | `taskflow-frontend/package.json` (only if `@expo/vector-icons` is added; see §7.3) |
+| No dependency change | `taskflow-frontend/package.json` (uses the existing local `Icon` component; see §7.3) |
 | Modify | `taskflow-frontend/src/theme/tokens.ts` (add `categoryPalette`) |
 | Modify | `taskflow-frontend/src/i18n/messages/en.ts` (category keys) |
 | Modify | `taskflow-frontend/src/i18n/messages/fa.ts` (category keys) |
@@ -1535,12 +1535,9 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 **Backend:** no new runtime dependency. PostgreSQL 13+ (target 16). No new environment variable.
 
-**Frontend:** the existing project does not list `@expo/vector-icons` in `package.json`. The design prefers vector icons for add/back/chevron/check/delete. During implementation, either:
+**Frontend (as built):** no new icon dependency was added. Category screens use the existing local `Icon` component and the theme tokens; `expo-symbols` is also present in the project but is not needed for this feature.
 
-- Add `@expo/vector-icons` via `npx expo install @expo/vector-icons` (recommended; the only planned frontend dependency), or
-- Use the already-installed `expo-symbols` where supported and accessible text labels elsewhere.
-
-Do not use emoji as structural icons. Do not add a color-picker library, a toast library, a data-fetching library, or FlashList/LegendList for this slice.
+Do not use emoji as structural icons. No color-picker, toast, data-fetching, FlashList or LegendList dependency was added for this feature.
 
 **Environment:** `EXPO_PUBLIC_API_BASE_URL` and the existing backend auth/database variables remain unchanged.
 
@@ -1625,7 +1622,7 @@ npm run build
 | Prisma `contains` wildcard escaping | Technical risk | Assumption | Test `%`/`_`; fall back to parameterized `POSITION` if needed. |
 | Prisma cursor row deleted | Technical behavior | Assumption | Return `400` invalid cursor; client restarts. |
 | `@default("")` + trigger | Technical choice | Assumption | Verify trigger on insert; keep the non-empty check. |
-| Icon dependency | Technical choice | Assumption | Add `@expo/vector-icons` or use accessible text labels. |
+| Icon dependency | Technical choice | Resolved | Reuse the local shared `Icon` component; no package dependency added. |
 | DB check constraints | Technical choice | Optional | Add only if they match the final OQs. |
 
 ---

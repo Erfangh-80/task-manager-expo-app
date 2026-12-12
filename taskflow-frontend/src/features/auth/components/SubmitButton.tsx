@@ -6,11 +6,12 @@ import {
 } from "react-native";
 
 import {
-  colors,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 
 interface SubmitButtonProps {
   label: string;
@@ -29,6 +30,9 @@ export function SubmitButton({
   variant = "primary",
   testID,
 }: SubmitButtonProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const isDisabled = disabled || loading;
   const isSecondary = variant === "secondary";
 
@@ -65,39 +69,41 @@ export function SubmitButton({
   );
 }
 
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 52,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.xl,
-    borderWidth: 1,
-    borderRadius: radii.md,
-    borderCurve: "continuous",
-  },
-  primaryButton: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  secondaryButton: {
-    backgroundColor: colors.surface,
-    borderColor: colors.border,
-  },
-  disabled: {
-    opacity: 0.6,
-  },
-  pressed: {
-    opacity: 0.88,
-  },
-  label: {
-    ...typography.button,
-  },
-  primaryLabel: {
-    color: colors.onPrimary,
-  },
-  secondaryLabel: {
-    color: colors.foreground,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    button: {
+      minHeight: 52,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.xl,
+      borderWidth: 1,
+      borderRadius: radii.md,
+      borderCurve: "continuous",
+    },
+    primaryButton: {
+      backgroundColor: colors.primary,
+      borderColor: colors.primary,
+    },
+    secondaryButton: {
+      backgroundColor: colors.surface,
+      borderColor: colors.border,
+    },
+    disabled: {
+      opacity: 0.6,
+    },
+    pressed: {
+      opacity: 0.88,
+    },
+    label: {
+      ...typography.button,
+    },
+    primaryLabel: {
+      color: colors.onPrimary,
+    },
+    secondaryLabel: {
+      color: colors.foreground,
+    },
+  });
+}

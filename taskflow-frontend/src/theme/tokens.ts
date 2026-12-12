@@ -218,7 +218,7 @@ export const shadows = {
 
 export const layout = {
   maxContentWidth: 480,
-  minTouchTarget: 44,
+  minTouchTarget: 48,
   tabBarHeight: 64,
 } as const;
 

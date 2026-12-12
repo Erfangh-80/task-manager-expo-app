@@ -36,9 +36,17 @@ describe("integration global setup safety", () => {
         env: expect.objectContaining({ DATABASE_URL: mockTestDatabaseUrl }),
       }),
     );
-    expect(mockVerifyConnection.mock.invocationCallOrder[0]).toBeLessThan(
-      mockExecFileSync.mock.invocationCallOrder[0],
-    );
+    const verificationOrder = mockVerifyConnection.mock.invocationCallOrder[0];
+    const migrationOrder = mockExecFileSync.mock.invocationCallOrder[0];
+
+    expect(verificationOrder).toBeDefined();
+    expect(migrationOrder).toBeDefined();
+
+    if (verificationOrder === undefined || migrationOrder === undefined) {
+      throw new Error("Expected verification and migration calls to be recorded.");
+    }
+
+    expect(verificationOrder).toBeLessThan(migrationOrder);
   });
 
   it("never starts migrations when live target verification fails", async () => {

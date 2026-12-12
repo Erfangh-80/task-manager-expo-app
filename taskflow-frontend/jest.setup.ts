@@ -45,7 +45,7 @@ jest.mock("expo-router", () => {
 
   return {
     useRouter: () => mockRouter,
-    useSegments: () => [],
+    useSegments: jest.fn(() => []),
     useLocalSearchParams: () => mockSearchParams,
     useFocusEffect: (callback: () => void | (() => void)) => {
       React.useEffect(callback, [callback]);

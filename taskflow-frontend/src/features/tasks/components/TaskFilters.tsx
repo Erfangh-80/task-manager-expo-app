@@ -9,12 +9,13 @@ import {
   useI18n,
 } from "../../../i18n";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { SubmitButton } from "../../auth/components/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
@@ -43,6 +44,8 @@ interface ChipProps {
 }
 
 function Chip({ label, selected, onPress, testID }: ChipProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { isRtl } = useI18n();
 
   return (
@@ -130,6 +133,9 @@ export function TaskFilters({
   onClearAll,
   testID = "tasks-filters",
 }: TaskFiltersProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const hasAdvancedFilters =
     categoryId !== null ||
@@ -398,143 +404,145 @@ export function TaskFilters({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: spacing.md,
-  },
-  searchShell: {
-    minHeight: 52,
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    borderCurve: "continuous",
-  },
-  searchInput: {
-    ...typography.input,
-    flex: 1,
-    minHeight: layout.minTouchTarget,
-    paddingVertical: spacing.md,
-    color: colors.foreground,
-    outlineWidth: 0,
-  },
-  clearButton: {
-    minWidth: layout.minTouchTarget,
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.sm,
-  },
-  clearLabel: {
-    fontSize: 24,
-    lineHeight: 28,
-    color: colors.foregroundMuted,
-  },
-  group: {
-    gap: spacing.xs,
-  },
-  groupLabel: {
-    ...typography.label,
-    color: colors.foreground,
-  },
-  filterHint: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  filterError: {
-    ...typography.small,
-    color: colors.error,
-  },
-  advancedGroups: {
-    gap: spacing.md,
-  },
-  advancedToggle: {
-    minHeight: layout.minTouchTarget,
-    alignSelf: "flex-start",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.primaryMuted,
-    borderRadius: radii.md,
-    backgroundColor: colors.surfaceMuted,
-  },
-  advancedToggleLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  categoryError: {
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: spacing.sm,
-  },
-  dateInput: {
-    ...typography.input,
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    backgroundColor: colors.surface,
-    color: colors.foreground,
-    outlineWidth: 0,
-    borderCurve: "continuous",
-  },
-  chipRow: {
-    flexWrap: "wrap",
-    gap: spacing.xs,
-  },
-  actionRow: {
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  chip: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  chipPressed: {
-    opacity: 0.8,
-  },
-  chipLabel: {
-    ...typography.small,
-    fontWeight: "600",
-    color: colors.foreground,
-  },
-  chipLabelSelected: {
-    color: colors.primary,
-  },
-  sortButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.primaryMuted,
-    backgroundColor: colors.surfaceMuted,
-  },
-  sortLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  clearAll: {
-    alignSelf: "flex-start",
-    minWidth: 180,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    container: {
+      gap: spacing.md,
+    },
+    searchShell: {
+      minHeight: 52,
+      alignItems: "center",
+      gap: spacing.sm,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+      borderCurve: "continuous",
+    },
+    searchInput: {
+      ...typography.input,
+      flex: 1,
+      minHeight: layout.minTouchTarget,
+      paddingVertical: spacing.md,
+      color: colors.foreground,
+      outlineWidth: 0,
+    },
+    clearButton: {
+      minWidth: layout.minTouchTarget,
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: radii.sm,
+    },
+    clearLabel: {
+      fontSize: 24,
+      lineHeight: 28,
+      color: colors.foregroundMuted,
+    },
+    group: {
+      gap: spacing.xs,
+    },
+    groupLabel: {
+      ...typography.label,
+      color: colors.foreground,
+    },
+    filterHint: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    filterError: {
+      ...typography.small,
+      color: colors.error,
+    },
+    advancedGroups: {
+      gap: spacing.md,
+    },
+    advancedToggle: {
+      minHeight: layout.minTouchTarget,
+      alignSelf: "flex-start",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.primaryMuted,
+      borderRadius: radii.md,
+      backgroundColor: colors.surfaceMuted,
+    },
+    advancedToggleLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    categoryError: {
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: spacing.sm,
+    },
+    dateInput: {
+      ...typography.input,
+      minHeight: layout.minTouchTarget,
+      paddingHorizontal: spacing.lg,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.md,
+      backgroundColor: colors.surface,
+      color: colors.foreground,
+      outlineWidth: 0,
+      borderCurve: "continuous",
+    },
+    chipRow: {
+      flexWrap: "wrap",
+      gap: spacing.xs,
+    },
+    actionRow: {
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.xs,
+    },
+    chip: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    chipSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    chipPressed: {
+      opacity: 0.8,
+    },
+    chipLabel: {
+      ...typography.small,
+      fontWeight: "600",
+      color: colors.foreground,
+    },
+    chipLabelSelected: {
+      color: colors.primary,
+    },
+    sortButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.lg,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.primaryMuted,
+      backgroundColor: colors.surfaceMuted,
+    },
+    sortLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    clearAll: {
+      alignSelf: "flex-start",
+      minWidth: 180,
+    },
+  });
+}

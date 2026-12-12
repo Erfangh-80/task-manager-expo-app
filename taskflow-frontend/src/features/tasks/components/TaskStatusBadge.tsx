@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from "react-native";
 
 import { textDirectionStyle, useI18n } from "../../../i18n";
-import { colors, radii, spacing, typography } from "../../../theme/tokens";
+import { radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import type { TaskStatus } from "../types";
 
 const STATUS_LABEL_KEY = {
@@ -11,6 +12,8 @@ const STATUS_LABEL_KEY = {
 } as const;
 
 export function TaskStatusBadge({ status }: { status: TaskStatus }) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const tone =
     status === "DONE"
@@ -36,29 +39,31 @@ export function taskStatusLabelKey(status: TaskStatus) {
   return STATUS_LABEL_KEY[status];
 }
 
-const styles = StyleSheet.create({
-  badge: {
-    alignSelf: "flex-start",
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xxs,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-  },
-  todo: {
-    backgroundColor: colors.surfaceMuted,
-    borderColor: colors.border,
-  },
-  inProgress: {
-    backgroundColor: colors.primarySoft,
-    borderColor: colors.primaryMuted,
-  },
-  done: {
-    backgroundColor: colors.successBackground,
-    borderColor: colors.successBorder,
-  },
-  label: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.foreground,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    badge: {
+      alignSelf: "flex-start",
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xxs,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+    },
+    todo: {
+      backgroundColor: colors.surfaceMuted,
+      borderColor: colors.border,
+    },
+    inProgress: {
+      backgroundColor: colors.primarySoft,
+      borderColor: colors.primaryMuted,
+    },
+    done: {
+      backgroundColor: colors.successBackground,
+      borderColor: colors.successBorder,
+    },
+    label: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.foreground,
+    },
+  });
+}

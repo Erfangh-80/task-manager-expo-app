@@ -17,7 +17,7 @@ const VERIFIED_IDENTITY: TestDatabaseIdentity = {
 function createProbe() {
   return {
     connect: vi.fn<() => Promise<void>>(),
-    query: vi.fn<() => Promise<{ rows: TestDatabaseIdentity[] }>>(),
+    query: vi.fn<() => Promise<{ rows: unknown[] }>>(),
     end: vi.fn<() => Promise<void>>(),
   };
 }
@@ -48,6 +48,18 @@ describe("verifyTestDatabaseConnection", () => {
     await expect(
       verifyTestDatabaseConnection(TEST_DATABASE_URL, () => probe),
     ).rejects.toThrow(/loopback server address/);
+    expect(probe.end).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a malformed live identity before authorizing database setup", async () => {
+    const probe = createProbe();
+    probe.connect.mockResolvedValue(undefined);
+    probe.query.mockResolvedValue({ rows: [{ databaseName: "taskflow_test" }] });
+    probe.end.mockResolvedValue(undefined);
+
+    await expect(
+      verifyTestDatabaseConnection(TEST_DATABASE_URL, () => probe),
+    ).rejects.toThrow(/did not return its database identity/);
     expect(probe.end).toHaveBeenCalledTimes(1);
   });
 

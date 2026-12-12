@@ -1,7 +1,8 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
-import { colors, layout, radii, spacing, typography } from "../../../theme/tokens";
+import { layout, radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
 
@@ -24,6 +25,9 @@ export function CategoryMultiSelect({
   disabled = false,
   testID = "task-categories",
 }: CategoryMultiSelectProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const selected = new Set(selectedIds);
 
@@ -113,84 +117,86 @@ export function CategoryMultiSelect({
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    gap: spacing.sm,
-  },
-  label: {
-    ...typography.label,
-    color: colors.foreground,
-  },
-  options: {
-    gap: spacing.xs,
-  },
-  option: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  optionSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  pressed: {
-    opacity: 0.85,
-  },
-  check: {
-    width: 22,
-    height: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: radii.sm,
-    borderWidth: 2,
-    borderColor: colors.borderStrong,
-    backgroundColor: colors.surface,
-  },
-  checkSelected: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  checkMark: {
-    color: colors.onPrimary,
-    fontSize: 14,
-    fontWeight: "800",
-  },
-  optionLabel: {
-    ...typography.body,
-    flex: 1,
-    color: colors.foreground,
-  },
-  inline: {
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  helper: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  errorText: {
-    ...typography.small,
-    color: colors.error,
-  },
-  retryButton: {
-    minHeight: layout.minTouchTarget,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  retryLabel: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    container: {
+      gap: spacing.sm,
+    },
+    label: {
+      ...typography.label,
+      color: colors.foreground,
+    },
+    options: {
+      gap: spacing.xs,
+    },
+    option: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      gap: spacing.md,
+      paddingHorizontal: spacing.md,
+      paddingVertical: spacing.sm,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    optionSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    pressed: {
+      opacity: 0.85,
+    },
+    check: {
+      width: 22,
+      height: 22,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: radii.sm,
+      borderWidth: 2,
+      borderColor: colors.borderStrong,
+      backgroundColor: colors.surface,
+    },
+    checkSelected: {
+      borderColor: colors.primary,
+      backgroundColor: colors.primary,
+    },
+    checkMark: {
+      color: colors.onPrimary,
+      fontSize: 14,
+      fontWeight: "800",
+    },
+    optionLabel: {
+      ...typography.body,
+      flex: 1,
+      color: colors.foreground,
+    },
+    inline: {
+      alignItems: "center",
+      gap: spacing.sm,
+    },
+    helper: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    errorText: {
+      ...typography.small,
+      color: colors.error,
+    },
+    retryButton: {
+      minHeight: layout.minTouchTarget,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: spacing.xl,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+    },
+    retryLabel: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+  });
+}

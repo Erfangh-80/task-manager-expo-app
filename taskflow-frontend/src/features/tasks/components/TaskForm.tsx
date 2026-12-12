@@ -3,12 +3,13 @@ import { StyleSheet, Text, TextInput, View } from "react-native";
 import type { MessageKey } from "../../../i18n";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import {
-  colors,
   layout,
   radii,
   spacing,
   typography,
+  type ColorTokens,
 } from "../../../theme/tokens";
+import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { FormError } from "../../auth/components/FormError";
 import { FormField } from "../../auth/components/FormField";
 import { SubmitButton } from "../../auth/components/SubmitButton";
@@ -60,6 +61,8 @@ function SegmentGroup<T extends string>({
   testID,
   disabled = false,
 }: SegmentGroupProps<T>) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
 
   return (
@@ -152,6 +155,9 @@ export function TaskForm({
   onSubmit,
   testID = "task-form",
 }: TaskFormProps) {
+  const colors = useTheme().theme.colors;
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl } = useI18n();
   const duePreview = parseJalaliDateInput(dueDate.trim());
 
@@ -294,69 +300,71 @@ export function TaskForm({
   );
 }
 
-const styles = StyleSheet.create({
-  form: {
-    gap: spacing.lg,
-  },
-  counter: {
-    ...typography.small,
-    marginTop: -spacing.sm,
-    color: colors.foregroundSubtle,
-  },
-  counterOver: {
-    color: colors.error,
-  },
-  group: {
-    gap: spacing.sm,
-  },
-  groupLabel: {
-    ...typography.label,
-    color: colors.foreground,
-  },
-  textarea: {
-    ...typography.body,
-    minHeight: 120,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surfaceMuted,
-    color: colors.foreground,
-    outlineWidth: 0,
-  },
-  segmentRow: {
-    flexWrap: "wrap",
-    gap: spacing.xs,
-  },
-  segment: {
-    minHeight: layout.minTouchTarget,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
-    textAlign: "center",
-    ...typography.small,
-    fontWeight: "600",
-    color: colors.foreground,
-    borderRadius: radii.pill,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-    overflow: "hidden",
-  },
-  segmentSelected: {
-    color: colors.primary,
-    borderColor: colors.primary,
-    backgroundColor: colors.primarySoft,
-  },
-  segmentDisabled: {
-    opacity: 0.6,
-  },
-  helper: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  errorText: {
-    ...typography.small,
-    color: colors.error,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    form: {
+      gap: spacing.lg,
+    },
+    counter: {
+      ...typography.small,
+      marginTop: -spacing.sm,
+      color: colors.foregroundSubtle,
+    },
+    counterOver: {
+      color: colors.error,
+    },
+    group: {
+      gap: spacing.sm,
+    },
+    groupLabel: {
+      ...typography.label,
+      color: colors.foreground,
+    },
+    textarea: {
+      ...typography.body,
+      minHeight: 120,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.md,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      color: colors.foreground,
+      outlineWidth: 0,
+    },
+    segmentRow: {
+      flexWrap: "wrap",
+      gap: spacing.xs,
+    },
+    segment: {
+      minHeight: layout.minTouchTarget,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: spacing.sm,
+      textAlign: "center",
+      ...typography.small,
+      fontWeight: "600",
+      color: colors.foreground,
+      borderRadius: radii.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      overflow: "hidden",
+    },
+    segmentSelected: {
+      color: colors.primary,
+      borderColor: colors.primary,
+      backgroundColor: colors.primarySoft,
+    },
+    segmentDisabled: {
+      opacity: 0.6,
+    },
+    helper: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    errorText: {
+      ...typography.small,
+      color: colors.error,
+    },
+  });
+}

@@ -77,19 +77,22 @@ taskflow-frontend/src/
 │   ├── _layout.tsx                 # Safe area, theme/i18n/auth providers, router stack
 │   ├── index.tsx                   # Restoring/authenticated/unauthenticated redirect
 │   ├── (auth)/                     # Login and registration
-│   └── (app)/                      # Auth-guarded home, categories, tasks and Trash
+│   └── (app)/                      # Auth-guarded home, categories, tasks, Trash and More
+├── components/
+│   ├── AppBottomNavigation.tsx     # Four-destination app navigation and contextual create FAB
+│   └── ui/                         # Existing Icon plus shared IconButton
 ├── features/
 │   ├── auth/                       # API, state/provider, storage, forms and screens
 │   ├── categories/                 # API, hooks, forms, list and components
 │   └── tasks/                      # API, hooks, forms, filters, Trash and Jalali helper
 ├── i18n/                           # Persian and English resources/provider
-├── theme/                          # Tokens and ThemeProvider implementation
+├── theme/                          # Semantic light/dark tokens and ThemeProvider
 └── lib/                            # Shared HTTP client
 ```
 
-Expo Router routes include `/(auth)/login`, `/(auth)/register`, `/(app)/home`, category list/create/edit, task list/create/edit, and `/(app)/tasks/trash`. `ThemeProvider`, `I18nProvider`, and `AuthProvider` are mounted in the root layout. Screens still import the static light-theme token palette rather than consuming a dark palette from `ThemeProvider`; dark-mode integration is not implemented or verified.
+Expo Router routes include `/(auth)/login`, `/(auth)/register`, `/(app)/home`, category list/create/edit, task list/create/edit, `/(app)/tasks/trash`, and the preferences-only `/(app)/more` screen. `ThemeProvider`, `I18nProvider`, and `AuthProvider` remain mounted in the root layout. Screens now consume the active semantic light/dark palette through `useTheme()` / `useThemedStyles()`; four-destination navigation and the contextual create FAB live in the authenticated app shell. The theme and navigation details are documented in [`docs/design-system.md`](../design-system.md).
 
-Persian (`fa`) is the default and uses RTL; English (`en`) uses LTR. Native builds persist the refresh token in SecureStore and keep the access token in memory. Expo Web keeps tokens in memory. A cold restore refreshes tokens but does not fetch the user's profile; Home can therefore lack the user's display name/email after restart. The approved auth design does not define `/auth/me`; do not add that API without a product-contract decision.
+Persian (`fa`) is the default and uses RTL; English (`en`) uses LTR. Native builds persist the refresh token in SecureStore and keep the access token in memory. Expo Web keeps tokens in memory. Web API calls use same-origin relative paths: Metro proxies `/api/*` and `/health` to `TASKFLOW_API_PROXY_TARGET` (default `http://127.0.0.1:3000`) during development. Static web hosting must supply the same-origin reverse proxy or set `EXPO_PUBLIC_API_BASE_URL` to the public API origin; loopback URLs are ignored on web so the browser does not call the user's own machine. Native development continues to derive the API host from the Metro LAN host, with an explicit public base URL available for tunnels or other hosts. A cold restore refreshes tokens but does not fetch the user's profile; Home can therefore lack the user's display name/email after restart. The approved auth design does not define `/auth/me`; do not add that API without a product-contract decision.
 
 The backend calculates today/overdue using the stored user timezone. The task UI exposes search, status, priority, today, overdue, sorting, category, exact due date, and a due-date range; category/date controls are in an expandable filter panel and serialize `categoryId`, `dueDate`, `dueFrom`, and `dueTo`. The UI validates Gregorian date-only input before querying. `TaskRow` calculates overdue presentation against the authenticated user's timezone; if that timezone is unavailable (including after cold token restoration, which does not restore the profile), the overdue label is suppressed rather than guessed from the device timezone. Frontend request/presentation tests do not verify backend PostgreSQL filter semantics.
 
@@ -110,23 +113,23 @@ No Prisma schema or migration was changed during this mission. The comment at th
 
 ## 7. Tests and verification status
 
-The current tree has **36 backend test files** (15 under `tests/unit/`) and **24 frontend Jest test files**. These counts include unit, integration, component, and app tests; they are not coverage percentages, and no coverage configuration was found.
+The current tree has **36 backend test files** (15 under `tests/unit/`) and **29 frontend Jest test files**. These counts include unit, integration, component, and app tests; they are not coverage percentages, and no coverage configuration was found.
 
 The backend integration setup resolves `TEST_DATABASE_URL` (defaulting to a local `taskflow_test` URL), validates that it uses PostgreSQL on a loopback host with an explicit port, a `_test` database, and the `public` schema, and never inherits the runtime `DATABASE_URL`. Before migrations and every test-data truncation, it verifies the live database, role, schema, loopback server address, and exact `DATABASE_URL`/`TEST_DATABASE_URL` match. Docker Compose provisions `taskflow`, not `taskflow_test`; no dedicated test database was available or live-verified during this mission. The safety-guard tests use mocked probes only. Compatibility with a Docker-published PostgreSQL server is unverified because `inet_server_addr()` may report a non-loopback container address. **No database operation or integration test was run**.
 
-Validation used Node.js `24.24.0` and npm `11.21.3` installed under `/tmp/taskflow-runtime`; `npm ci` and the approved native dependency rebuild completed in both app projects.
+The current harmonization validation used Node.js `24.24.0` and npm `11.21.3` installed under `/tmp/taskflow-runtime`. The frontend checks below were run after the design, navigation and accessibility changes. No database operation, migration or PostgreSQL integration test was run.
 
 | Project/check | Result |
 |---|---|
-| Frontend `npm run test` | **Passed:** 24 suites / 146 tests. |
-| Frontend `npm run typecheck` / `npm run lint` | **Passed** after the latest test and localization edits. |
-| Frontend `npm run build` | **Passed:** Expo web export only; no native/device build was run. |
+| Frontend `npm test -- --watch=false` | **Passed:** 29 suites / 172 tests. Includes password reveal independence/focus, More preferences, theme recoloring, navigation/FAB destinations, RTL mirroring, and same-origin web API URL resolution. |
+| Frontend `npm run typecheck` / `npm run lint` | **Passed** with no lint warnings. |
+| Frontend `npm run build` | **Passed:** Expo web export; no native/device build was run. |
 | Backend `npm run lint` | **Passed.** |
-| Backend focused non-database unit checks | **Passed:** 6 files / 24 tests covering the auth limiter, task date-filter intersections, test-DB URL/identity/reset/migration guards. DB safety probes are mocked; no PostgreSQL connection was made. |
-| Backend `npm run test:unit` | **Partial / nonzero exit:** 16 files / 199 tests passed; `tests/health.test.ts` could not import the missing generated Prisma client and ran 0 tests. No database setup or query was attempted by this unit command. |
-| Backend typecheck/build, Prisma validation/migration status, and DB integration | **Blocked/unverified.** Direct `tsc --noEmit` exits with errors because the generated Prisma client is absent (including dependent implicit-`any` diagnostics); the npm typecheck/build scripts are blocked at Prisma generation, which failed on an engine-download TLS disconnect. No DB integration ran. Do not treat these checks as passing. |
+| Backend focused test-DB safety checks | **Passed:** 3 files / 10 tests (`test-database-connection`, `global-setup-guard`, `test-db-guard`). Probes are mocked; no PostgreSQL connection was made. |
+| Backend focused TypeScript checks | **Passed** for `tests/setup/test-database-url.ts` and `tests/unit/global-setup-guard.test.ts` using isolated strict `tsc` invocations. |
+| Backend `npm run typecheck` / full `tsc --noEmit` | **Blocked / not green.** `prisma generate` could not download the Prisma schema-engine checksum because the sandbox TLS connection to `binaries.prisma.sh` was unavailable. Direct `tsc --noEmit` remains blocked by the absent ignored generated Prisma client and dependent implicit-`any` diagnostics in application and Prisma-backed test files. Do not treat full backend typecheck/build as passing. |
 
-The Prisma schema and migrations were not changed. The main product specification remains unchanged and authoritative.
+The Prisma schema, migrations, API contracts and application business logic were not changed. The main product specification remains unchanged and authoritative.
 
 ## 8. Open product decisions and implementation limitations
 
@@ -136,7 +139,7 @@ The Prisma schema and migrations were not changed. The main product specificatio
 - Profile restore currently restores tokens but not the user profile; the product/API design does not specify a profile-fetch endpoint. The task-row overdue label is therefore suppressed when account timezone data is unavailable.
 - A provisional per-process, per-route IP limiter is implemented on public auth routes (10 requests/60 seconds, `429` with `Retry-After`, no account lockout). `OQ-21` remains open: the threshold is not approved, per-identifier limits and shared storage are absent, and proxy/deployment behavior is unverified. A durable security audit store is also absent.
 - Frontend category and date filters are present and tested for request serialization; PostgreSQL filter semantics remain unverified because no safe test database was available.
-- `ThemeProvider` is mounted, but screens still use static light-theme tokens; dark-mode integration is not implemented or verified.
+- The frontend uses a centralized purple/indigo light/dark system; exact colors remain provisional pending the unavailable mockup image. Physical device rendering and mockup comparison are not verified.
 - Dashboard / Feature 04 is not implemented and must remain out of scope for Feature 03.
 
 Before claiming a feature is verified, record the command(s), tool versions, test database target where applicable, and actual pass/fail output. A source tree or a list of tests is not sufficient.

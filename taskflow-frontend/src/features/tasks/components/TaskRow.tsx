@@ -2,7 +2,8 @@ import { memo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
-import { colors, radii, spacing, typography } from "../../../theme/tokens";
+import { radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
+import { useThemedStyles } from "../../../theme/ThemeProvider";
 import { formatJalaliDate, todayGregorianDateOnly } from "../jalali";
 import type { Task, TaskPriority } from "../types";
 import { TaskStatusBadge, taskStatusLabelKey } from "./TaskStatusBadge";
@@ -25,6 +26,8 @@ export const TaskRow = memo(function TaskRow({
   timeZone,
   onPress,
 }: TaskRowProps) {
+  const styles = useThemedStyles(createStyles);
+
   const { t, isRtl, locale } = useI18n();
   const accountToday = timeZone
     ? todayGregorianDateOnly(new Date(), timeZone)
@@ -107,64 +110,66 @@ export const TaskRow = memo(function TaskRow({
   );
 });
 
-const styles = StyleSheet.create({
-  row: {
-    gap: spacing.sm,
-    paddingVertical: spacing.lg,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.lg,
-    borderCurve: "continuous",
-  },
-  pressed: {
-    backgroundColor: colors.surfaceMuted,
-  },
-  title: {
-    ...typography.body,
-    flex: 1,
-    fontWeight: "700",
-    color: colors.foreground,
-  },
-  metaLine: {
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.sm,
-  },
-  priority: {
-    ...typography.small,
-    fontWeight: "700",
-    color: colors.primary,
-  },
-  due: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  overdue: {
-    color: colors.error,
-    fontWeight: "700",
-  },
-  categories: {
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: spacing.xs,
-  },
-  categoryChip: {
-    maxWidth: 140,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xxs,
-    borderRadius: radii.pill,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  categoryLabel: {
-    ...typography.small,
-    color: colors.foregroundMuted,
-  },
-  categoryMore: {
-    ...typography.small,
-    color: colors.foregroundSubtle,
-  },
-});
+function createStyles(colors: ColorTokens) {
+  return StyleSheet.create({
+    row: {
+      gap: spacing.sm,
+      paddingVertical: spacing.lg,
+      paddingHorizontal: spacing.lg,
+      backgroundColor: colors.surface,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: radii.lg,
+      borderCurve: "continuous",
+    },
+    pressed: {
+      backgroundColor: colors.surfaceMuted,
+    },
+    title: {
+      ...typography.body,
+      flex: 1,
+      fontWeight: "700",
+      color: colors.foreground,
+    },
+    metaLine: {
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.sm,
+    },
+    priority: {
+      ...typography.small,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    due: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    overdue: {
+      color: colors.error,
+      fontWeight: "700",
+    },
+    categories: {
+      flexWrap: "wrap",
+      alignItems: "center",
+      gap: spacing.xs,
+    },
+    categoryChip: {
+      maxWidth: 140,
+      paddingHorizontal: spacing.sm,
+      paddingVertical: spacing.xxs,
+      borderRadius: radii.pill,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    categoryLabel: {
+      ...typography.small,
+      color: colors.foregroundMuted,
+    },
+    categoryMore: {
+      ...typography.small,
+      color: colors.foregroundSubtle,
+    },
+  });
+}

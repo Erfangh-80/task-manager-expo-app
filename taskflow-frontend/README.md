@@ -2,8 +2,8 @@
 
 Expo + React Native + TypeScript app for TaskFlow, using Expo Router. This is
 an independent npm project in the same Git repository as `taskflow-backend/` and
-`taskflow-docs/`. The app currently contains authentication, categories, tasks,
-and Trash flows with Persian/English localization.
+`taskflow-docs/`. The app currently contains authentication, categories, tasks, Trash, and More
+(preferences) flows with Persian/English localization.
 
 ## Requirements
 
@@ -26,24 +26,33 @@ below). Then press `a` for Android, `i` for iOS, or `w` for web in the Expo CLI.
 Copy `.env.example` to `.env` only if you need to override the API URL. By
 default:
 
-- **Expo Web** uses `http://localhost:3000`.
+- **Expo Web** uses same-origin relative API requests. The Metro dev server
+  proxies `/api/*` and `/health` to `TASKFLOW_API_PROXY_TARGET`, which defaults
+  to `http://127.0.0.1:3000` on the development computer. The browser never
+  calls localhost directly. For a static web deployment, provide a same-origin
+  reverse proxy for those paths or set `EXPO_PUBLIC_API_BASE_URL` to the public
+  API origin.
 - **Expo Go on a physical device** derives the API host from the Metro host.
   For example, if Expo Go loaded the app from `192.168.0.9:8081`, API requests
   go to `http://192.168.0.9:3000` — the development computer's LAN address.
   This avoids hardcoding a LAN IP that changes between networks.
 
-Set `EXPO_PUBLIC_API_BASE_URL` explicitly when the API is not reachable through
-the Metro host (Expo tunnel, a different API host/port, or production):
+Set `EXPO_PUBLIC_API_BASE_URL` explicitly when a native app's API is not
+reachable through the Metro host (Expo tunnel, a different API host/port), or
+when a web deployment uses a separate public API origin:
 
 ```
-EXPO_PUBLIC_API_BASE_URL=http://<dev-computer-lan-ip>:3000
+EXPO_PUBLIC_API_BASE_URL=https://api.example.com
 ```
 
-`localhost` on a physical phone means the phone itself, not the development
-computer. Use the computer's LAN IP for a physical device.
+A loopback URL configured for web is ignored in favor of same-origin requests;
+this avoids making a user's browser call its own machine. `localhost` on a
+physical phone means the phone itself, not the development computer. Use the
+computer's LAN IP for a physical device.
 
 `EXPO_PUBLIC_*` variables are inlined into the client bundle at build time.
 They are public values and must never contain secrets. `.env` is ignored by Git.
+The optional Metro proxy target is server-side configuration and is not inlined.
 
 ### Physical Android device through Expo Go
 
@@ -87,9 +96,11 @@ Native iOS/Android are the supported authentication targets.
 ## Structure
 
 ```
+metro.config.js        Metro web dev-server API proxy and Expo Metro defaults
 src/
   app/                  Expo Router auth/app route groups and guards
-  config/env.ts         Validated public environment configuration
+  components/           Shared app-shell navigation and UI primitives
+  config/env.ts         Public API URL resolution for native/web
   features/auth/        Auth API, state, storage, screens, validation
   features/categories/  Category API, hooks, screens, components, validation
   features/tasks/       Task API, hooks, screens, filters, Trash, Jalali helper
