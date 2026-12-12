@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/state/AuthProvider";
 import { createTasksApi } from "../api/tasks-api";
 import type { Task, TaskFilters, TaskPriority, TaskSort, TaskStatus } from "../types";
+import { parseJalaliDateInput } from "../jalali";
 
 export const TASKS_PAGE_SIZE = 20;
 
@@ -12,6 +13,10 @@ export interface TaskFilterState {
   query: string;
   status: TaskStatus | null;
   priority: TaskPriority | null;
+  categoryId: string | null;
+  dueDate: string;
+  dueFrom: string;
+  dueTo: string;
   today: boolean;
   overdue: boolean;
   sort: TaskSort;
@@ -21,6 +26,10 @@ export const EMPTY_TASK_FILTERS: TaskFilterState = {
   query: "",
   status: null,
   priority: null,
+  categoryId: null,
+  dueDate: "",
+  dueFrom: "",
+  dueTo: "",
   today: false,
   overdue: false,
   sort: "default",
@@ -48,11 +57,20 @@ function mergeById(existing: Task[], incoming: Task[]): Task[] {
   return merged;
 }
 
+function parseDateFilter(value: string): string | undefined {
+  const trimmed = value.trim();
+  return trimmed ? parseJalaliDateInput(trimmed) ?? undefined : undefined;
+}
+
 function toApiFilters(filters: TaskFilterState): TaskFilters {
   return {
     q: filters.query.trim() ? filters.query.trim() : undefined,
     status: filters.status ?? undefined,
     priority: filters.priority ?? undefined,
+    categoryId: filters.categoryId ?? undefined,
+    dueDate: parseDateFilter(filters.dueDate),
+    dueFrom: parseDateFilter(filters.dueFrom),
+    dueTo: parseDateFilter(filters.dueTo),
     today: filters.today || undefined,
     overdue: filters.overdue || undefined,
     sort: filters.sort,

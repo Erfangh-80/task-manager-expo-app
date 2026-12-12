@@ -1,8 +1,9 @@
 # TaskFlow Frontend
 
-Independent Expo + React Native + TypeScript app for TaskFlow, using Expo
-Router. The first feature slice implements authentication: registration, login,
-session restore, refresh, logout, and Persian/English auth screens.
+Expo + React Native + TypeScript app for TaskFlow, using Expo Router. This is
+an independent npm project in the same Git repository as `taskflow-backend/` and
+`taskflow-docs/`. The app currently contains authentication, categories, tasks,
+and Trash flows with Persian/English localization.
 
 ## Requirements
 
@@ -87,18 +88,21 @@ Native iOS/Android are the supported authentication targets.
 
 ```
 src/
-  app/                  Expo Router routes and auth guards
+  app/                  Expo Router auth/app route groups and guards
   config/env.ts         Validated public environment configuration
   features/auth/        Auth API, state, storage, screens, validation
+  features/categories/  Category API, hooks, screens, components, validation
+  features/tasks/       Task API, hooks, screens, filters, Trash, Jalali helper
   i18n/                 Persian/English dictionaries and provider
+  theme/                Tokens and ThemeProvider implementation
   lib/api-client.ts     Typed JSON client and ApiError envelope
-__tests__/              Jest unit, component, and auth-flow tests
+__tests__/              Jest unit, component, auth, category, and task tests
 assets/                 Icons and splash images
 ```
 
 Features should be self-contained under `src/features/<feature>` and may talk to
-the backend only through the HTTP API. There is no shared code or workspace
-with the backend repository.
+the backend only through the HTTP API. The backend and frontend remain separate
+npm projects with no shared runtime package or workspace.
 
 ## Backend
 

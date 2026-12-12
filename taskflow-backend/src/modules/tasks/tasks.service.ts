@@ -28,6 +28,10 @@ function categoryNotFound(): HttpError {
   return new HttpError(404, "Category not found", "NOT_FOUND");
 }
 
+function taskLimitReached(): HttpError {
+  return new HttpError(409, "Active task limit reached", "TASK_LIMIT_REACHED");
+}
+
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -44,26 +48,23 @@ function orderByFor(
   const tieBreaker: Prisma.TaskOrderByWithRelationInput = { id: "desc" };
 
   switch (sort) {
-    case "priority":
-      return [{ priority: "desc" }, tieBreaker];
-    case "-priority":
-      return [{ priority: "asc" }, tieBreaker];
     case "dueDate":
       return [{ dueDate: { sort: "asc", nulls: "last" } }, tieBreaker];
     case "-dueDate":
       return [{ dueDate: { sort: "desc", nulls: "last" } }, tieBreaker];
     case "createdAt":
-      return [{ createdAt: "desc" }, tieBreaker];
-    case "-createdAt":
       return [{ createdAt: "asc" }, tieBreaker];
+    case "-createdAt":
+      return [{ createdAt: "desc" }, tieBreaker];
     case "updatedAt":
-      return [{ updatedAt: "desc" }, tieBreaker];
-    case "-updatedAt":
       return [{ updatedAt: "asc" }, tieBreaker];
+    case "-updatedAt":
+      return [{ updatedAt: "desc" }, tieBreaker];
     case "title":
       return [{ title: "asc" }, tieBreaker];
     case "-title":
       return [{ title: "desc" }, tieBreaker];
+    case "default":
     default:
       return [
         { priority: "desc" },
@@ -123,21 +124,47 @@ async function buildActiveWhere(
     };
   }
 
-  if (query.dueDate) {
-    where.dueDate = { equals: dateOnlyToUtcDate(query.dueDate) };
-  } else if (query.dueFrom || query.dueTo) {
-    where.dueDate = {
-      ...(query.dueFrom ? { gte: dateOnlyToUtcDate(query.dueFrom) } : {}),
-      ...(query.dueTo ? { lte: dateOnlyToUtcDate(query.dueTo) } : {}),
-    };
-  } else if (query.today === true || query.overdue === true) {
-    const timezone = (await findUserTimezone(userId)) ?? "Asia/Tehran";
-    const today = todayInTimeZone(timezone);
+  const hasTodayFilter = query.today === true || query.overdue === true;
+  const userToday = hasTodayFilter
+    ? todayInTimeZone((await findUserTimezone(userId)) ?? "Asia/Tehran")
+    : null;
 
-    where.dueDate =
-      query.today === true
-        ? { equals: dateOnlyToUtcDate(today) }
-        : { lt: dateOnlyToUtcDate(today) };
+  const dueDateFilter: {
+    equals?: Date;
+    gte?: Date;
+    lte?: Date;
+    lt?: Date;
+  } = {};
+
+  if (query.dueDate) {
+    dueDateFilter.equals = dateOnlyToUtcDate(query.dueDate);
+
+    if (
+      (query.today === true && query.dueDate !== userToday) ||
+      (query.overdue === true && userToday !== null && query.dueDate >= userToday)
+    ) {
+      forceEmpty = true;
+    }
+  }
+
+  if (query.dueFrom) {
+    dueDateFilter.gte = dateOnlyToUtcDate(query.dueFrom);
+  }
+  if (query.dueTo) {
+    dueDateFilter.lte = dateOnlyToUtcDate(query.dueTo);
+  }
+  if (query.today === true && userToday) {
+    dueDateFilter.equals = dateOnlyToUtcDate(userToday);
+  }
+  if (query.overdue === true && userToday) {
+    dueDateFilter.lt = dateOnlyToUtcDate(userToday);
+  }
+  if (query.today === true && query.overdue === true) {
+    forceEmpty = true;
+  }
+
+  if (Object.keys(dueDateFilter).length > 0) {
+    where.dueDate = dueDateFilter;
   }
 
   const rawSearch = query.q?.trim() ?? "";
@@ -172,6 +199,10 @@ export async function createTask(
 
   if (result.status === "category_not_found") {
     throw categoryNotFound();
+  }
+
+  if (result.status === "limit_reached") {
+    throw taskLimitReached();
   }
 
   return toTaskDto(result.task);
@@ -348,10 +379,14 @@ export async function restoreTask(
   userId: string,
   taskId: string,
 ): Promise<ReturnType<typeof toTaskDto>> {
-  const count = await restoreTaskRecord(userId, taskId, new Date());
+  const result = await restoreTaskRecord(userId, taskId, new Date());
 
-  if (count === 0) {
+  if (result === "not_found") {
     throw taskNotFound();
+  }
+
+  if (result === "limit_reached") {
+    throw taskLimitReached();
   }
 
   const restored = await findActiveTaskById(userId, taskId);

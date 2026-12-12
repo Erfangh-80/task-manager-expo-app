@@ -6,6 +6,7 @@ import {
   authHeaderFor,
   createTestCategory,
 } from "../helpers/category-fixtures";
+import { createTestTask } from "../helpers/tasks-fixtures";
 import {
   closeDatabase,
   createTestUser,
@@ -52,9 +53,26 @@ describe("GET /api/v1/categories/:categoryId", () => {
       id: category.id,
       name: "Work",
       color: "#0F766E",
+      taskCount: 0,
       createdAt: category.createdAt.toISOString(),
       updatedAt: category.updatedAt.toISOString(),
     });
+  });
+
+  it("counts linked tasks, including tasks in Trash", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const category = await createTestCategory({ userId: user.id, name: "Work" });
+    await createTestTask({ userId: user.id, categoryIds: [category.id] });
+    await createTestTask({
+      userId: user.id,
+      categoryIds: [category.id],
+      deletedAt: new Date(),
+    });
+
+    const response = await getCategory(user.id, category.id);
+
+    expect(response.status).toBe(200);
+    expect(response.body.taskCount).toBe(2);
   });
 
   it("returns 400 for a non-UUID id", async () => {

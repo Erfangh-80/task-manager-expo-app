@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { loginSchema, registerSchema } from "../../src/modules/auth/auth.schemas";
+import {
+  loginSchema,
+  logoutRequestSchema,
+  refreshRequestSchema,
+  registerSchema,
+} from "../../src/modules/auth/auth.schemas";
 
 const validPassword = "correct horse battery";
 
@@ -14,6 +19,23 @@ describe("registerSchema", () => {
 
     expect(result.email).toBe("User@Example.com");
     expect(result.displayName).toBe("User Name");
+  });
+
+  it("accepts exactly 50 display-name code points and rejects longer names", () => {
+    expect(
+      registerSchema.safeParse({
+        email: "user@example.com",
+        password: validPassword,
+        displayName: "😀".repeat(50),
+      }).success,
+    ).toBe(true);
+    expect(
+      registerSchema.safeParse({
+        email: "user@example.com",
+        password: validPassword,
+        displayName: "😀".repeat(51),
+      }).success,
+    ).toBe(false);
   });
 
   it("defaults an absent timezone at the service layer, not the schema", () => {
@@ -69,6 +91,24 @@ describe("registerSchema", () => {
   });
 });
 
+describe("refresh and logout request schemas", () => {
+  it("rejects unknown refresh-token fields", () => {
+    expect(
+      refreshRequestSchema.safeParse({ refreshToken: "opaque", extra: true })
+        .success,
+    ).toBe(false);
+  });
+
+  it("allows an absent refresh token so the controller preserves its 401 response", () => {
+    expect(refreshRequestSchema.parse({})).toEqual({});
+  });
+
+  it("accepts only an empty logout body", () => {
+    expect(logoutRequestSchema.safeParse({}).success).toBe(true);
+    expect(logoutRequestSchema.safeParse({ extra: true }).success).toBe(false);
+  });
+});
+
 describe("loginSchema", () => {
   it("accepts valid device metadata", () => {
     const result = loginSchema.parse({
@@ -95,13 +135,23 @@ describe("loginSchema", () => {
     ).toThrow();
   });
 
-  it("does not reject unknown top-level fields", () => {
-    const result = loginSchema.parse({
-      email: "user@example.com",
-      password: validPassword,
-      unexpected: true,
-    });
+  it("rejects unknown top-level fields", () => {
+    expect(() =>
+      loginSchema.parse({
+        email: "user@example.com",
+        password: validPassword,
+        unexpected: true,
+      }),
+    ).toThrow();
+  });
 
-    expect(result).not.toHaveProperty("unexpected");
+  it("rejects unknown device metadata fields", () => {
+    expect(() =>
+      loginSchema.parse({
+        email: "user@example.com",
+        password: validPassword,
+        device: { platform: "android", unexpected: true },
+      }),
+    ).toThrow();
   });
 });

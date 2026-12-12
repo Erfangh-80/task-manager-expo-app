@@ -104,34 +104,28 @@ describe("POST /api/v1/tasks", () => {
     expect(typeof response.body.completedAt).toBe("string");
   });
 
-  it("does not allow a client-supplied completedAt or userId", async () => {
+  it("rejects client-supplied server-managed fields", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
-    const other = await createTestUser({ email: "other@example.com" });
 
     const response = await postTask(
       {
         title: "Task",
-        userId: other.id,
+        userId: "22222222-2222-4222-8222-222222222222",
         completedAt: "2020-01-01T00:00:00.000Z",
         deletedAt: "2020-01-01T00:00:00.000Z",
       },
       user.id,
     );
 
-    expect(response.status).toBe(201);
-    expect(response.body.completedAt).toBeNull();
-    expect(response.body.deletedAt).toBeNull();
-
-    const stored = await prisma.task.findUniqueOrThrow({
-      where: { id: response.body.id },
-    });
-    expect(stored.userId).toBe(user.id);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    await expect(prisma.task.count({ where: { userId: user.id } })).resolves.toBe(0);
   });
 
   it.each([
     [{}, "missing title"],
     [{ title: "   " }, "blank title"],
-    [{ title: "a".repeat(201) }, "too long"],
+    [{ title: "a".repeat(121) }, "too long"],
     [{ title: "Task", dueDate: "2026-02-30" }, "invalid date"],
     [{ title: "Task", dueDate: "2026-12-10T10:00:00Z" }, "datetime"],
     [{ title: "Task", status: "BLOCKED" }, "bad status"],
@@ -186,6 +180,56 @@ describe("POST /api/v1/tasks", () => {
 
     const count = await prisma.task.count({ where: { userId: user.id } });
     expect(count).toBe(0);
+  });
+
+  it("caps active tasks at 10,000 and applies the cap to restore", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const trashed = await createTestTask({
+      userId: user.id,
+      title: "Trashed slot",
+      deletedAt: new Date("2026-12-01T00:00:00.000Z"),
+    });
+
+    await prisma.task.createMany({
+      data: Array.from({ length: 10_000 }, (_, index) => ({
+        userId: user.id,
+        title: `Active seed ${index}`,
+      })),
+    });
+
+    const deniedCreate = await postTask({ title: "Over the cap" }, user.id);
+    expect(deniedCreate.status).toBe(409);
+    expect(deniedCreate.body.error.code).toBe("TASK_LIMIT_REACHED");
+
+    const alreadyActive = await prisma.task.findFirstOrThrow({
+      where: { userId: user.id, deletedAt: null },
+    });
+    expect((await request(app)
+      .post(`/api/v1/trash/tasks/${alreadyActive.id}/restore`)
+      .set("Authorization", authHeaderFor(user.id))).status).toBe(200);
+
+    await prisma.task.update({
+      where: { id: alreadyActive.id },
+      data: { deletedAt: new Date(), updatedAt: new Date() },
+    });
+    const allowedCreate = await postTask({ title: "Uses freed slot" }, user.id);
+    expect(allowedCreate.status).toBe(201);
+
+    const deniedRestore = await request(app)
+      .post(`/api/v1/trash/tasks/${trashed.id}/restore`)
+      .set("Authorization", authHeaderFor(user.id));
+    expect(deniedRestore.status).toBe(409);
+    expect(deniedRestore.body.error.code).toBe("TASK_LIMIT_REACHED");
+
+    await prisma.task.update({
+      where: { id: allowedCreate.body.id },
+      data: { deletedAt: new Date(), updatedAt: new Date() },
+    });
+    const allowedRestore = await request(app)
+      .post(`/api/v1/trash/tasks/${trashed.id}/restore`)
+      .set("Authorization", authHeaderFor(user.id));
+    expect(allowedRestore.status).toBe(200);
+    expect(allowedRestore.body.deletedAt).toBeNull();
   });
 
   it("enforces the completion invariant at the database level", async () => {

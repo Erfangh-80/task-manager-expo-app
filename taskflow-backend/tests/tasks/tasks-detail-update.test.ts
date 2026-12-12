@@ -132,7 +132,7 @@ describe("PATCH /api/v1/tasks/:taskId", () => {
     expect(typeof doneAgainLater.body.completedAt).toBe("string");
   });
 
-  it("ignores a client-supplied completedAt", async () => {
+  it("rejects a client-supplied completedAt field", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const task = await createTestTask({ userId: user.id });
 
@@ -141,8 +141,10 @@ describe("PATCH /api/v1/tasks/:taskId", () => {
       completedAt: "2020-01-01T00:00:00.000Z",
     });
 
-    expect(response.status).toBe(200);
-    expect(response.body.completedAt).toBeNull();
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
+    const stored = await prisma.task.findUniqueOrThrow({ where: { id: task.id } });
+    expect(stored.completedAt).toBeNull();
   });
 
   it("replaces category assignments atomically and deduplicates", async () => {
@@ -160,6 +162,12 @@ describe("PATCH /api/v1/tasks/:taskId", () => {
 
     expect(replaced.status).toBe(200);
     expect(replaced.body.categoryIds).toEqual([second.id]);
+
+    const multiple = await patchTask(user.id, task.id, {
+      categoryIds: [first.id, second.id],
+    });
+    expect(multiple.status).toBe(200);
+    expect(multiple.body.categoryIds).toEqual([first.id, second.id]);
 
     const cleared = await patchTask(user.id, task.id, { categoryIds: [] });
     expect(cleared.body.categoryIds).toEqual([]);

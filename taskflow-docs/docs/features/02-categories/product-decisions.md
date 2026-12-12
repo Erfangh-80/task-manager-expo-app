@@ -14,7 +14,9 @@
 
 > **Authority notice.** The main specification remains the source of truth. The Categories Feature Specification defines the proposed feature behavior. Decisions recorded in the Decision Log (`§7`) are authoritative for the scope they cover. Approved Authentication decisions and the approved main-specification category rules are preserved and are not reopened here.
 
-> **No silent resolution.** An OQ is decided only when the Product Owner records an explicit decision in the Decision Log (`§7`). No row in that log is filled in this document. Every recommendation below is a **proposal only**. A recommendation must not be treated as approved behavior, must not be implemented as if approved, and must not be copied into the main specification until the Product Owner decides it.
+> **No silent resolution.** An OQ is decided only when the Product Owner records an explicit decision in the Decision Log (`§7`). No row in that log is filled in this document. Every recommendation below remains a **proposal only** and must not be treated as approved behavior or copied into the main specification until the Product Owner decides it.
+>
+> **Current implementation disclosure (2026-12-12).** Category API, frontend, and database implementation now exists and follows some recommendations provisionally. This records code reality only: it does not fill any decision-log row, resolve an OQ, or approve the behavior. All 14 category OQs remain Open.
 
 ---
 
@@ -89,7 +91,7 @@ The following are already fixed by `docs/specification.md` or approved Authentic
 - Canonicalization follows main spec §3.1: NFKC, Arabic-to-Persian Yeh/Kaf mapping, Persian/Arabic digit mapping to ASCII, removal of tashkeel/tatweel/ZWNJ/ZWJ, whitespace collapse, and `lower()`.
 - The app defaults to Persian (`fa`) with RTL layout and supports English (`en`) (main spec §0; Authentication implementation).
 - No `users.locale` field exists; language preference is local to the app (Authentication approved decision).
-- The project uses a modular monolith with separate frontend/backend repositories and HTTP JSON as the only boundary (system architecture).
+- The project uses a modular monolith: frontend, backend, and documentation are separate project directories in one Git repository; the frontend/backend integration boundary is HTTP JSON (system architecture).
 
 ---
 

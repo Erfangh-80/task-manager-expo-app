@@ -51,18 +51,18 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
     ).resolves.toBeNull();
   });
 
-  it("returns 404 when deleting the same category twice", async () => {
+  it("returns 204 when deleting the same category twice", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({ userId: user.id, name: "Work" });
 
     await deleteCategory(user.id, category.id);
     const response = await deleteCategory(user.id, category.id);
 
-    expect(response.status).toBe(404);
-    expect(response.body.error.code).toBe("NOT_FOUND");
+    expect(response.status).toBe(204);
+    expect(response.text).toBe("");
   });
 
-  it("returns 404 for a missing category", async () => {
+  it("returns 204 when the category is already absent", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
 
     const response = await deleteCategory(
@@ -70,7 +70,8 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
       "11111111-1111-4111-8111-111111111111",
     );
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(204);
+    expect(response.text).toBe("");
   });
 
   it("returns 400 for a non-UUID id", async () => {
@@ -82,7 +83,7 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
     expect(response.body.error.code).toBe("VALIDATION_ERROR");
   });
 
-  it("does not delete another user's category", async () => {
+  it("returns 204 without deleting another user's category", async () => {
     const owner = await createTestUser({ email: "owner@example.com" });
     const attacker = await createTestUser({ email: "attacker@example.com" });
     const category = await createTestCategory({
@@ -92,8 +93,8 @@ describe("DELETE /api/v1/categories/:categoryId", () => {
 
     const response = await deleteCategory(attacker.id, category.id);
 
-    expect(response.status).toBe(404);
-    expect(response.body.error.code).toBe("NOT_FOUND");
+    expect(response.status).toBe(204);
+    expect(response.text).toBe("");
     await expect(
       prisma.category.findUnique({ where: { id: category.id } }),
     ).resolves.not.toBeNull();

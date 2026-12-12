@@ -269,7 +269,13 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
       <ConfirmDialog
         visible={deleteVisible}
         title={t("categories.delete.title")}
-        body={t("categories.delete.body")}
+        body={
+          category && category.taskCount > 0
+            ? t("categories.delete.bodyWithTasks", {
+                count: category.taskCount,
+              })
+            : t("categories.delete.body")
+        }
         cancelLabel={t("categories.delete.cancel")}
         confirmLabel={t("categories.delete.confirm")}
         pendingLabel={t("categories.delete.pending")}

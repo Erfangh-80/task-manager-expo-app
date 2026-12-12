@@ -30,9 +30,11 @@ export async function createTestTask(input: {
     },
   });
 
-  if (input.categoryIds && input.categoryIds.length > 0) {
+  const categoryIds = Array.from(new Set(input.categoryIds ?? []));
+
+  if (categoryIds.length > 0) {
     await prisma.taskCategory.createMany({
-      data: input.categoryIds.map((categoryId) => ({
+      data: categoryIds.map((categoryId) => ({
         taskId: task.id,
         categoryId,
         userId: input.userId,

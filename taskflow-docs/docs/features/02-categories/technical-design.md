@@ -3,21 +3,21 @@
 | Field | Value |
 |---|---|
 | Feature | `02-categories` |
-| Status | **Design draft for review — not implementation-ready until blocking OQs are decided** |
+| Status | **Implemented provisionally; all 14 category OQs remain open; frontend validation passes, database validation unverified** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Authentication design | [`docs/features/01-authentication/technical-design.md`](../01-authentication/technical-design.md) |
-| Implementation status | Categories is not implemented. Authentication is implemented and is reused as-is. |
+| Implementation status | Category CRUD/search/pagination, canonicalization, frontend flows, and database constraints exist in source. Choices tied to open OQs are provisional. Frontend tests/typecheck/lint pass and backend lint/pure unit tests pass; Prisma/database and integration behavior remain unverified. |
 | Design scope | Category CRUD, canonicalization, ownership, list/search/pagination, and the Persian-first mobile category management screens. |
-| Last reviewed | 2026-12-07 (design only; no source, dependency, migration, or commit changes) |
+| Last reconciled | 2026-12-12 (as-built status and validation reconciliation) |
 
 > **Authority.** The approved main specification and the Categories Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is introduced here.
 
 > **No silent decisions.** The Categories decision brief records **zero decided OQs**. Where this design needs a concrete contract, it explicitly labels the choice as a **design assumption** tied to a recommended option. Those assumptions are not approved behavior. A blocking OQ (`OQ-CAT-02`, `03`, `04`, `05`, `06`, `09`) must be decided before implementation is frozen.
 
-> **Independence.** `taskflow-frontend` and `taskflow-backend` remain separate projects with independent `package.json`, lockfile, TypeScript config, tests, and Git history. There is no monorepo tooling, shared runtime package, or cross-project source import. HTTP JSON is the only integration boundary; request/response types are declared in both projects.
+> **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. Frontend and backend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the runtime integration boundary.
 
 ---
 
@@ -26,7 +26,7 @@
 Categories is a small, user-owned CRUD feature with two non-trivial guarantees:
 
 - **Canonical uniqueness is a database guarantee.** A PostgreSQL function `app_canonicalize_text()` and a `BEFORE INSERT OR UPDATE OF name` trigger maintain `categories.name_key`. `UNIQUE (user_id, name_key)` is the final authority. Application checks are advisory and race-safe only because the database constraint exists.
-- **Deletion is non-destructive to tasks.** Category deletion is a hard delete of one category row. The future `task_categories` foreign key uses `ON DELETE CASCADE`, so only assignments disappear. This feature does **not** create `task_categories` because that table references `tasks`, which does not exist yet.
+- **Deletion is non-destructive to tasks.** Category deletion is a hard delete of one category row. The `task_categories` foreign key created by the Tasks migration uses `ON DELETE CASCADE`, so only assignments disappear. The Categories migration itself does not create the join table.
 
 The proposed API contract (subject to `OQ-CAT-04`–`OQ-CAT-06`, `OQ-CAT-09`) is:
 
@@ -41,7 +41,7 @@ The frontend adds a Home entry point and three authenticated stack screens: list
 
 ### 0.1 Status, sources, and conventions
 
-**Status.** This document is a design artifact. It does not create application code, tests, dependencies, migrations, or commits. “Planned”, “will”, and “must” describe the implementation contract, not completed work.
+**Status.** This document preserves the original implementation design and records the current as-built state. The as-built summary and validation state are in the header and §1.6. Future-tense implementation steps below are historical planning guidance; they do not imply that the feature is absent. Product behavior attached to open OQs remains provisional.
 
 **Source precedence.**
 
@@ -85,14 +85,9 @@ The design below uses these **design assumptions** for concreteness. They are no
 | `OQ-CAT-13` | Online-only; refetch on focus; no optimistic mutations. | Change the hook/state architecture. |
 | `OQ-CAT-14` | No hard cap. | Add a count check and a new error branch. |
 
-### 0.3 Documentation drift found during design
+### 0.3 Reconciliation note
 
-Repository inspection on 2026-12-07 shows that Authentication **is implemented** (backend auth module, middleware, Prisma models, frontend auth feature, tests). The following documents still describe the pre-authentication skeleton:
-
-- `docs/architecture/system-architecture.md` §1 says no product features are implemented; §4 lists authentication, CORS, and product modules as not implemented.
-- `docs/features/01-authentication/technical-design.md` header says “not implemented.”
-
-These are documentation-drift findings, not category design inputs. They are reported here and in the final review report. This design does **not** modify those documents. Category work must treat the implemented Authentication contracts as the source of truth, not the stale “not implemented” statements.
+This design was drafted before Categories and Tasks were implemented. The repository now contains Authentication, Categories, and Tasks source, routes, frontend modules, tests, and six migrations. The system architecture is the canonical cross-project implementation/status summary. This document retains the original category design and provisional assumptions for traceability; §1.6 identifies the current implementation. The product decision brief remains authoritative for open-question status.
 
 ### 0.4 Implementation style
 
@@ -191,17 +186,17 @@ flowchart LR
 9. `errorHandler` serializes the approved error envelope.
 10. The client maps the error code to a field error, a retry state, or the existing auth sign-out flow.
 
-### 1.6 Implemented vs planned
+### 1.6 Current implementation and verification status
 
-| Area | Current state | This design |
+| Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Authentication | Implemented: `requireAuth`, access/refresh tokens, error envelope, frontend `AuthProvider`, tests. | Reuse without redesign. |
-| Categories table | Not implemented. | Create. |
-| Canonicalization function/trigger | Not implemented. | Create. |
-| Category endpoints | Not implemented. | Create. |
-| Category screens | Not implemented. | Create. |
-| `task_categories` | Not implemented. | Defer to Tasks; document the FK contract. |
-| Task/dashboard/search | Not implemented. | Out of scope. |
+| Authentication dependency | Reuses the existing auth middleware, access-token contract, `AuthProvider`, and error envelope. | Auth validation is tracked in the architecture document; no separate category auth flow is introduced. |
+| Categories schema | `Category` model, canonicalization function/trigger, uniqueness constraints, and migrations exist. | Prisma generation failed on an engine-download TLS disconnect; Prisma/database validation and migration status remain unverified. |
+| Category API | Authenticated list/search/pagination, create, detail, update, and delete routes exist. | Category schema/cursor unit tests passed within the backend unit run; database-backed route behavior was not integration-tested. |
+| Category frontend | Home entry, list/search, create/edit forms, color selection, loading/empty/error states, and delete confirmation exist. | Covered by the passing frontend suite; typecheck and lint pass. Native/device runtime verification is not implied. |
+| `task_categories` | Created by the Tasks migration with same-owner composite foreign keys and assignment-only category cascade. | Database constraint/cascade behavior was not integration-tested in this mission. |
+| Product decisions | Current implementation follows recommendations for details that remain open. | All 14 `OQ-CAT-*` questions remain open; implementation does not approve them. |
+| Dashboard | No category/dashboard implementation is included here. | Feature 04 remains not implemented and out of scope. |
 
 ### 1.7 Technical assumptions
 

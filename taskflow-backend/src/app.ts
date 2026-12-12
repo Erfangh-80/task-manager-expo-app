@@ -3,6 +3,7 @@ import express, { type Express } from "express";
 import { env } from "./config/env";
 import { createCorsMiddleware } from "./middleware/cors";
 import { errorHandler } from "./middleware/error-handler";
+import { requireJsonContentType } from "./middleware/require-json-content-type";
 import { notFoundHandler } from "./middleware/not-found";
 import { healthRouter } from "./modules/health/health.routes";
 import { authRouter } from "./modules/auth/auth.routes";
@@ -16,6 +17,7 @@ export function createApp(): Express {
   // CORS must run before body parsing, routes, and the error handler so
   // preflight requests never depend on application validation.
   app.use(createCorsMiddleware(env.CORS_ALLOWED_ORIGINS));
+  app.use("/api/v1", requireJsonContentType);
   app.use(express.json({ limit: "1mb" }));
 
   app.use("/health", healthRouter);

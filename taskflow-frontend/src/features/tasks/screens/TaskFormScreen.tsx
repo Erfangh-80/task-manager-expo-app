@@ -33,6 +33,7 @@ import {
   taskErrorKey,
 } from "../error-message";
 import { useCategoryOptions } from "../hooks/useCategoryOptions";
+import { formatJalaliInput, parseJalaliDateInput } from "../jalali";
 import { useTask } from "../hooks/useTask";
 import type { Task, TaskPriority, TaskStatus, UpdateTaskInput } from "../types";
 import {
@@ -88,7 +89,7 @@ function TaskScreenHeader({
 }
 
 function TaskFormBody({ mode, task }: TaskFormBodyProps) {
-  const { t, isRtl } = useI18n();
+  const { t, isRtl, locale } = useI18n();
   const router = useRouter();
   const { requestWithAuth } = useAuth();
   const api = useMemo(
@@ -103,7 +104,9 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "MEDIUM",
   );
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(() =>
+    formatJalaliInput(task?.dueDate ?? "", locale),
+  );
   const [categoryIds, setCategoryIds] = useState<string[]>(
     task?.categoryIds ?? [],
   );
@@ -151,7 +154,10 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
       const trimmedDescription = description.trim();
       const normalizedDescription =
         trimmedDescription.length > 0 ? trimmedDescription : null;
-      const normalizedDueDate = dueDate.trim().length > 0 ? dueDate.trim() : null;
+      const normalizedDueDate =
+        dueDate.trim().length > 0
+          ? parseJalaliDateInput(dueDate.trim())
+          : null;
 
       if (mode === "create") {
         await api.create({

@@ -1,11 +1,46 @@
 import { prisma } from "../../src/db/prisma";
 import { createPasswordService } from "../../src/modules/auth/password";
+import {
+  assertTestDatabaseIdentity,
+  assertTestDatabaseUrlMatches,
+  parseTestDatabaseUrl,
+  resolveTestDatabaseUrl,
+  type TestDatabaseIdentity,
+} from "../setup/test-database-url";
 
 const passwordService = createPasswordService();
 
 export { prisma };
 
 export async function resetDatabase(): Promise<void> {
+  const testDatabaseUrl = resolveTestDatabaseUrl();
+  const prismaDatabaseUrl = process.env.DATABASE_URL;
+
+  if (!prismaDatabaseUrl) {
+    throw new Error(
+      "Refusing to reset the database because DATABASE_URL is not configured for tests.",
+    );
+  }
+
+  const target = parseTestDatabaseUrl(testDatabaseUrl);
+  assertTestDatabaseUrlMatches(prismaDatabaseUrl, testDatabaseUrl);
+
+  const identities = await prisma.$queryRawUnsafe<TestDatabaseIdentity[]>(
+    "SELECT current_database() AS \"databaseName\", " +
+      "current_user AS \"username\", " +
+      "current_schema() AS \"schemaName\", " +
+      "inet_server_addr()::text AS \"serverAddress\"",
+  );
+  const identity = identities[0];
+
+  if (!identity) {
+    throw new Error(
+      "Refusing to reset the database because PostgreSQL did not return its identity.",
+    );
+  }
+
+  assertTestDatabaseIdentity(target, identity);
+
   await prisma.$executeRawUnsafe(
     "TRUNCATE TABLE task_categories, tasks, categories, refresh_tokens, user_sessions, users RESTART IDENTITY CASCADE",
   );

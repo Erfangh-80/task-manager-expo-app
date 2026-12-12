@@ -1,11 +1,22 @@
 import { prisma } from "../../db/prisma";
-import type { Category } from "../../generated/prisma/client";
+import type { Prisma } from "../../generated/prisma/client";
+import type { CategoryWithTaskCount } from "./categories.mappers";
+
+export const MAX_CATEGORIES_PER_USER = 50;
+
+const CATEGORY_COUNT_INCLUDE = {
+  _count: { select: { taskCategories: true } },
+} satisfies Prisma.CategoryInclude;
 
 export interface CreateCategoryRecordInput {
   userId: string;
   name: string;
   color: string | null;
 }
+
+export type CreateCategoryRecordResult =
+  | { status: "created"; category: CategoryWithTaskCount }
+  | { status: "limit_reached" };
 
 export interface UpdateCategoryRecordInput {
   id: string;
@@ -33,15 +44,18 @@ function escapeLike(value: string): string {
 export async function findCategoryById(
   userId: string,
   id: string,
-): Promise<Category | null> {
-  return prisma.category.findFirst({ where: { id, userId } });
+): Promise<CategoryWithTaskCount | null> {
+  return prisma.category.findFirst({
+    where: { id, userId },
+    include: CATEGORY_COUNT_INCLUDE,
+  });
 }
 
 export async function findCategoryByCanonicalName(
   userId: string,
   nameKey: string,
   excludeId?: string,
-): Promise<Category | null> {
+) {
   return prisma.category.findFirst({
     where: {
       userId,
@@ -51,21 +65,41 @@ export async function findCategoryByCanonicalName(
   });
 }
 
+/**
+ * Serialize category creation per user so concurrent requests cannot exceed the
+ * product quota. The user row lock is transactional and does not delete or
+ * otherwise alter existing category/task links.
+ */
 export async function createCategory(
   input: CreateCategoryRecordInput,
-): Promise<Category> {
-  return prisma.category.create({
-    data: {
-      userId: input.userId,
-      name: input.name,
-      color: input.color,
-    },
+): Promise<CreateCategoryRecordResult> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT "id" FROM "users" WHERE "id" = ${input.userId}::uuid FOR UPDATE
+    `;
+
+    const count = await tx.category.count({ where: { userId: input.userId } });
+
+    if (count >= MAX_CATEGORIES_PER_USER) {
+      return { status: "limit_reached" as const };
+    }
+
+    const category = await tx.category.create({
+      data: {
+        userId: input.userId,
+        name: input.name,
+        color: input.color,
+      },
+      include: CATEGORY_COUNT_INCLUDE,
+    });
+
+    return { status: "created" as const, category };
   });
 }
 
 export async function listCategories(
   input: ListCategoriesRecordInput,
-): Promise<Category[]> {
+): Promise<CategoryWithTaskCount[]> {
   return prisma.category.findMany({
     where: {
       userId: input.userId,
@@ -73,17 +107,18 @@ export async function listCategories(
         ? { nameKey: { contains: escapeLike(input.canonicalQuery) } }
         : {}),
     },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    orderBy: [{ name: "asc" }, { id: "asc" }],
     ...(input.cursorId
       ? { cursor: { id: input.cursorId }, skip: 1 }
       : {}),
     take: input.limit + 1,
+    include: CATEGORY_COUNT_INCLUDE,
   });
 }
 
 export async function updateCategory(
   input: UpdateCategoryRecordInput,
-): Promise<Category | null> {
+): Promise<CategoryWithTaskCount | null> {
   const result = await prisma.category.updateMany({
     where: { id: input.id, userId: input.userId },
     data: { name: input.name, color: input.color },
@@ -95,6 +130,7 @@ export async function updateCategory(
 
   return prisma.category.findFirst({
     where: { id: input.id, userId: input.userId },
+    include: CATEGORY_COUNT_INCLUDE,
   });
 }
 

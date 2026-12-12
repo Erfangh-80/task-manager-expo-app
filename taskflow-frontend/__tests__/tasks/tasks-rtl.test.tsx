@@ -14,13 +14,21 @@ const mockApi = {
   listTrash: jest.fn(),
   restore: jest.fn(),
 };
+const mockRequestWithAuth = jest.fn();
 
 jest.mock("../../src/features/tasks/api/tasks-api", () => ({
   createTasksApi: () => mockApi,
 }));
 
+jest.mock("../../src/features/tasks/hooks/useCategoryOptions", () => ({
+  useCategoryOptions: () => ({ items: [], status: "success", reload: jest.fn() }),
+}));
+
 jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
+  useAuth: () => ({
+    state: { user: null },
+    requestWithAuth: mockRequestWithAuth,
+  }),
 }));
 
 const task: Task = {

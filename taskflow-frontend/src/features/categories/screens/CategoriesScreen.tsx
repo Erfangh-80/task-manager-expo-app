@@ -157,6 +157,35 @@ export function CategoriesScreen() {
         />
       </View>
 
+      {status === "error" && items.length > 0 ? (
+        <View
+          testID="categories-refresh-error"
+          style={[styles.refreshError, rowDirectionStyle(isRtl)]}
+        >
+          <Text
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={[styles.refreshErrorLabel, textDirectionStyle(isRtl)]}
+          >
+            {t("categories.refreshError")}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t("common.retry")}
+            testID="categories-refresh-error-retry"
+            onPress={() => void refresh()}
+            style={({ pressed }) => [
+              styles.refreshErrorRetry,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Text style={[styles.refreshErrorRetryLabel, textDirectionStyle(isRtl)]}>
+              {t("common.retry")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
       {showInitialLoading ? (
         <View testID="categories-loading" style={styles.centered}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -220,7 +249,7 @@ export function CategoriesScreen() {
                   {t("categories.loadingMore")}
                 </Text>
               </View>
-            ) : error && items.length > 0 && nextCursor ? (
+            ) : status !== "error" && error && items.length > 0 && nextCursor ? (
               <View style={styles.footer}>
                 <Text style={[styles.footerLabel, textDirectionStyle(isRtl)]}>
                   {t("categories.loadMoreError")}
@@ -305,6 +334,36 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: spacing.md,
     padding: spacing.xl,
+  },
+  refreshError: {
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.md,
+    marginHorizontal: spacing.xl,
+    marginBottom: spacing.sm,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.errorBorder,
+    borderRadius: radii.md,
+    backgroundColor: colors.errorBackground,
+  },
+  refreshErrorLabel: {
+    ...typography.small,
+    flex: 1,
+    color: colors.error,
+  },
+  refreshErrorRetry: {
+    minHeight: layout.minTouchTarget,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.lg,
+    borderRadius: radii.md,
+    backgroundColor: colors.surface,
+  },
+  refreshErrorRetryLabel: {
+    ...typography.small,
+    fontWeight: "700",
+    color: colors.primary,
   },
   loadingLabel: {
     ...typography.body,

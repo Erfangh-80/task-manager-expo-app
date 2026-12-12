@@ -115,6 +115,7 @@ describe("PATCH /api/v1/categories/:categoryId", () => {
       id: category.id,
       name: "Work",
       color: "#0F766E",
+      taskCount: 0,
       createdAt: category.createdAt.toISOString(),
       updatedAt: category.updatedAt.toISOString(),
     });
@@ -135,10 +136,11 @@ describe("PATCH /api/v1/categories/:categoryId", () => {
   it.each([
     ["empty body", {}],
     ["empty name", { name: "   " }],
-    ["too long name", { name: "a".repeat(51) }],
+    ["too long name", { name: "a".repeat(41) }],
     ["invalid color", { name: "Work", color: "red" }],
     ["null name", { name: null }],
     ["unknown-only body", { color2: "#FFFFFF" }],
+    ["unknown field beside valid data", { name: "Renamed", color2: true }],
   ])("returns 400 for %s", async (_label, body) => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({ userId: user.id, name: "Work" });

@@ -2,7 +2,12 @@ import type { Request, RequestHandler } from "express";
 
 import { HttpError } from "../../shared/http-error";
 import { toSessionDto, toUserDto } from "./auth.mappers";
-import { loginSchema, registerSchema } from "./auth.schemas";
+import {
+  loginSchema,
+  logoutRequestSchema,
+  refreshRequestSchema,
+  registerSchema,
+} from "./auth.schemas";
 import { DuplicateEmailError, authService } from "./auth.service";
 
 function requestMetadata(request: Request): {
@@ -47,8 +52,8 @@ export const login: RequestHandler = async (request, response) => {
 };
 
 export const refresh: RequestHandler = async (request, response) => {
-  const body = request.body as { refreshToken?: unknown } | undefined;
-  const rawToken = body?.refreshToken;
+  const body = refreshRequestSchema.parse(request.body);
+  const rawToken = body.refreshToken;
 
   if (typeof rawToken !== "string" || rawToken.length === 0) {
     throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
@@ -71,6 +76,7 @@ export const refresh: RequestHandler = async (request, response) => {
 };
 
 export const logout: RequestHandler = async (request, response) => {
+  logoutRequestSchema.parse(request.body);
   const auth = request.auth;
 
   if (!auth) {

@@ -28,7 +28,12 @@ export function CategoryMultiSelect({
   const selected = new Set(selectedIds);
 
   return (
-    <View testID={testID} style={styles.container}>
+    <View
+      testID={testID}
+      style={styles.container}
+      accessibilityRole="group"
+      accessibilityLabel={t("tasks.fields.categories")}
+    >
       <Text style={[styles.label, textDirectionStyle(isRtl)]}>
         {t("tasks.fields.categories")}
       </Text>

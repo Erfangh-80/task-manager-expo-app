@@ -68,13 +68,21 @@ export async function createCategory(
   }
 
   try {
-    const category = await createCategoryRecord({
+    const result = await createCategoryRecord({
       userId,
       name: input.name,
       color: input.color ?? null,
     });
 
-    return toCategoryDto(category);
+    if (result.status === "limit_reached") {
+      throw new HttpError(
+        409,
+        "Category limit reached",
+        "CATEGORY_LIMIT_REACHED",
+      );
+    }
+
+    return toCategoryDto(result.category);
   } catch (error) {
     if (isUniqueViolation(error)) {
       throw categoryNameTaken();
@@ -208,9 +216,5 @@ export async function deleteCategory(
   userId: string,
   categoryId: string,
 ): Promise<void> {
-  const count = await deleteCategoryRecord(userId, categoryId);
-
-  if (count === 0) {
-    throw categoryNotFound();
-  }
+  await deleteCategoryRecord(userId, categoryId);
 }

@@ -14,7 +14,7 @@ import { FormField } from "../../auth/components/FormField";
 import { SubmitButton } from "../../auth/components/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
-import { formatJalaliDate } from "../jalali";
+import { parseJalaliDateInput } from "../jalali";
 import type { TaskPriority, TaskStatus } from "../types";
 import {
   TASK_DESCRIPTION_MAX_LENGTH,
@@ -152,8 +152,8 @@ export function TaskForm({
   onSubmit,
   testID = "task-form",
 }: TaskFormProps) {
-  const { t, isRtl, locale } = useI18n();
-  const duePreview = formatJalaliDate(dueDate.trim(), locale);
+  const { t, isRtl } = useI18n();
+  const duePreview = parseJalaliDateInput(dueDate.trim());
 
   return (
     <View testID={testID} style={styles.form}>

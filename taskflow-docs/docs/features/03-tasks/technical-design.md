@@ -7,16 +7,16 @@
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
-| Architecture context | [`docs/architecture/system-architecture.md`](../../system-architecture.md) |
+| Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Dependencies | [`01-authentication`](../01-authentication/technical-design.md), [`02-categories`](../02-categories/technical-design.md) |
-| Implementation status | Backend and frontend implemented with tests; see §7 for validation commands and §8 for known limits |
-| Last reviewed | 2026-12-10 |
+| Implementation status | Backend and frontend source plus tests exist; Feature 03 remains provisional. The frontend now has category/date-range filters and account-timezone overdue presentation when timezone data is available. Test, build, and migration results are recorded in §7 and the system architecture; test-file existence is not a pass result. |
+| Last reconciled | 2026-12-12 |
 
 > **Authority.** The main specification and the Tasks Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is invented here.
 
 > **Provisional decisions.** `OQ-TASK-02`–`07`, `11`, and `15` were applied provisionally to unblock delivery. They are logged in `product-decisions.md` §7.2 and marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Code and tests follow them consistently.
 
-> **Independence.** `taskflow-frontend` and `taskflow-backend` remain separate projects with independent `package.json`, lockfiles, TypeScript configs, tests, and Git history. HTTP JSON is the only integration boundary; request/response types are declared in both projects. No shared runtime package is introduced.
+> **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. Backend and frontend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the only runtime integration boundary.
 
 ---
 
@@ -49,6 +49,8 @@ Tasks adds the core user-owned work item and the first use of `task_categories`.
 - Full loading/empty/no-results/error/retry/refreshing/success states.
 - Abort controllers and request-id guards drop stale responses; submit guards prevent duplicates.
 - Persian-first RTL, English LTR, Jalali due-date display, accessible labels/roles/states.
+- The task-list filter panel includes category, exact Gregorian due date, and date-range inputs; valid selections serialize to the existing task-list query contract.
+- The row overdue label uses the account timezone when present and is suppressed when timezone data is unavailable; no profile endpoint is added for cold restoration.
 - Reuses `requestWithAuth`, `ApiError`, `FormField`, `SubmitButton`, `FormError`, `ConfirmDialog`, i18n, and theme tokens.
 
 ---
@@ -875,6 +877,16 @@ Result: `No difference detected.` The trigram index is declared in the Prisma
 schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
 "tasks_search_key_trgm_idx")`, so the raw SQL index and the Prisma schema agree.
 
+The schema-drift result above is a historical record; it was not rerun in this
+mission. No database operation was performed during the 2026-12-12 reconciliation.
+
+### 7.2.1 Reconciliation validation (2026-12-12)
+
+- Frontend `npm run test`: **24 suites / 146 tests passed**. Frontend `npm run typecheck`, `npm run lint`, and the Expo web export `npm run build` also passed. No native/device build was run.
+- Backend `npm run lint`: **passed**. Focused non-database checks passed **6 files / 24 tests**, including task date-filter intersections and mocked database-safety probes.
+- Backend `npm run test:unit`: **partial / nonzero exit** — 16 files / 199 tests passed; `tests/health.test.ts` could not import the missing generated Prisma client and ran 0 tests. This command did not run migrations or connect to PostgreSQL.
+- Prisma generation failed on an engine-download TLS disconnect. A direct backend `tsc --noEmit` attempt fails because the generated Prisma client/types are absent (with dependent implicit-`any` diagnostics); backend typecheck/build and Prisma validation/migration status are therefore not verified. No DB integration test ran because no safe test database was available.
+
 ### 7.3 Known limits / follow-ups
 
 - Product Owner approval is pending for all `OQ-TASK-*` provisional choices.
@@ -882,7 +894,10 @@ schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
 - `pg_trgm` must be available in deployment images.
 - Page-based pagination may need revisiting at scale.
 - Jalali input is a Gregorian ISO text field with Jalali preview, not a full Jalali picker.
-- Quick completion toggle and completion timestamps are not implemented.
+- Backend completion timestamps are server-managed on task status transitions and constrained by the database. The frontend has no quick completion toggle; this is tied to still-open `OQ-TASK-10` and is not treated as a missing approved requirement. No separate `completedAt` display is defined while `OQ-TASK-12` remains open.
+- The task UI now exposes category, exact due-date, and due-date range controls in an expandable filter panel, validates date-only input, and sends the corresponding `categoryId`, `dueDate`, `dueFrom`, and `dueTo` query fields. Frontend UI/API tests cover this wiring; PostgreSQL filter semantics remain unverified because no safe test database was available.
+- `TaskRow` compares due dates against the account timezone when that value is present; missing/invalid timezone suppresses the overdue label. Cold token restoration does not restore profile data, so an account timezone may be unavailable after restart. No profile endpoint is approved.
+- `ThemeProvider` is mounted in the root layout, but screens still consume static light-theme tokens rather than a dark palette; dark-mode integration is not implemented or verified.
 
 ### 7.4 Out-of-scope items (do not implement here)
 

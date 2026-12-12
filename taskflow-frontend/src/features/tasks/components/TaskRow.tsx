@@ -5,7 +5,7 @@ import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import { colors, radii, spacing, typography } from "../../../theme/tokens";
 import { formatJalaliDate, todayGregorianDateOnly } from "../jalali";
 import type { Task, TaskPriority } from "../types";
-import { TaskStatusBadge } from "./TaskStatusBadge";
+import { TaskStatusBadge, taskStatusLabelKey } from "./TaskStatusBadge";
 
 const PRIORITY_LABEL_KEY = {
   LOW: "tasks.priority.low",
@@ -16,15 +16,24 @@ const PRIORITY_LABEL_KEY = {
 
 interface TaskRowProps {
   task: Task;
+  timeZone?: string;
   onPress(id: string): void;
 }
 
-export const TaskRow = memo(function TaskRow({ task, onPress }: TaskRowProps) {
+export const TaskRow = memo(function TaskRow({
+  task,
+  timeZone,
+  onPress,
+}: TaskRowProps) {
   const { t, isRtl, locale } = useI18n();
+  const accountToday = timeZone
+    ? todayGregorianDateOnly(new Date(), timeZone)
+    : "";
   const overdue =
+    accountToday.length > 0 &&
     task.dueDate !== null &&
     task.status !== "DONE" &&
-    task.dueDate < todayGregorianDateOnly();
+    task.dueDate < accountToday;
   const dueLabel = task.dueDate ? formatJalaliDate(task.dueDate, locale) : "";
   const categories = task.categories.slice(0, 2);
   const extraCategories = task.categories.length - categories.length;
@@ -32,7 +41,10 @@ export const TaskRow = memo(function TaskRow({ task, onPress }: TaskRowProps) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={task.title}
+      accessibilityLabel={t("tasks.rowLabel", {
+        title: task.title,
+        status: t(taskStatusLabelKey(task.status)),
+      })}
       accessibilityHint={t("tasks.rowHint")}
       testID={`task-row-${task.id}`}
       onPress={() => onPress(task.id)}
@@ -41,15 +53,13 @@ export const TaskRow = memo(function TaskRow({ task, onPress }: TaskRowProps) {
         pressed && styles.pressed,
       ]}
     >
-      <View style={[styles.topLine, rowDirectionStyle(isRtl)]}>
-        <Text
-          numberOfLines={2}
-          style={[styles.title, textDirectionStyle(isRtl)]}
-        >
-          {task.title}
-        </Text>
-        <TaskStatusBadge status={task.status} />
-      </View>
+      <Text
+        numberOfLines={2}
+        style={[styles.title, textDirectionStyle(isRtl)]}
+      >
+        {task.title}
+      </Text>
+      <TaskStatusBadge status={task.status} />
 
       <View style={[styles.metaLine, rowDirectionStyle(isRtl)]}>
         <Text style={[styles.priority, textDirectionStyle(isRtl)]}>
@@ -110,11 +120,6 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: colors.surfaceMuted,
-  },
-  topLine: {
-    alignItems: "flex-start",
-    justifyContent: "space-between",
-    gap: spacing.md,
   },
   title: {
     ...typography.body,

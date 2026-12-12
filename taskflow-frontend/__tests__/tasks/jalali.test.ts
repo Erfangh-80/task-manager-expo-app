@@ -3,6 +3,8 @@ import {
   formatJalaliInstant,
   gregorianToJalali,
   isValidGregorianDateOnly,
+  parseJalaliDateInput,
+  formatJalaliInput,
   todayGregorianDateOnly,
 } from "../../src/features/tasks/jalali";
 
@@ -57,6 +59,32 @@ describe("Gregorian to Jalali conversion", () => {
       month: 9,
       day: 19,
     });
+  });
+});
+
+describe("Jalali date input conversion", () => {
+  it("round-trips Gregorian dates through padded Jalali input", () => {
+    expect(formatJalaliInput("2026-12-10", "fa")).toBe("۱۴۰۵/۰۹/۱۹");
+    expect(formatJalaliInput("2026-12-10", "en")).toBe("1405/09/19");
+    expect(parseJalaliDateInput("1405/09/19")).toBe("2026-12-10");
+  });
+
+  it("accepts Persian and Arabic digits and common separators", () => {
+    expect(parseJalaliDateInput("۱۴۰۳/۰۱/۰۱")).toBe("2024-03-20");
+    expect(parseJalaliDateInput("١٤٠٣-١٢-٣٠")).toBe("2025-03-20");
+  });
+
+  it.each(["1405/13/01", "1405/07/31", "1404/12/30", "1405/09/00", "bad"])(
+    "rejects invalid Jalali input %s",
+    (value) => {
+      expect(parseJalaliDateInput(value)).toBeNull();
+    },
+  );
+
+  it("formats and parses leap-day boundaries consistently", () => {
+    expect(parseJalaliDateInput("1399/12/30")).toBe("2021-03-20");
+    expect(parseJalaliDateInput("1400/12/30")).toBeNull();
+    expect(formatJalaliInput("2021-03-20", "en")).toBe("1399/12/30");
   });
 });
 

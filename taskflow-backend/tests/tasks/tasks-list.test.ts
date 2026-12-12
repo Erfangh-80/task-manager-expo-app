@@ -64,7 +64,7 @@ describe("GET /api/v1/tasks", () => {
     expect(response.body.total).toBe(1);
   });
 
-  it("uses the approved default order", async () => {
+  it("uses the approved default priority, due-date, and creation ordering", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const base = new Date("2026-12-01T10:00:00.000Z");
 
@@ -242,6 +242,22 @@ describe("GET /api/v1/tasks", () => {
         })
       ).body.items.map((item: { id: string }) => item.id),
     ).toEqual([first.id, second.id]);
+
+    const intersection = await getTasks(user.id, {
+      dueDate: "2026-12-11",
+      dueFrom: "2026-12-10",
+      dueTo: "2026-12-11",
+    });
+    expect(intersection.body.items.map((item: { id: string }) => item.id)).toEqual([
+      second.id,
+    ]);
+
+    const emptyIntersection = await getTasks(user.id, {
+      dueDate: "2026-12-20",
+      dueFrom: "2026-12-10",
+      dueTo: "2026-12-11",
+    });
+    expect(emptyIntersection.body.items).toEqual([]);
   });
 
   it("uses the user timezone for today and overdue and excludes DONE", async () => {
@@ -285,6 +301,14 @@ describe("GET /api/v1/tasks", () => {
         (item: { id: string }) => item.id,
       ),
     ).toEqual([dueToday.id]);
+
+    const impossible = await getTasks(user.id, {
+      today: "true",
+      overdue: "true",
+    });
+    expect(impossible.status).toBe(200);
+    expect(impossible.body.items).toEqual([]);
+    expect(impossible.body.total).toBe(0);
   });
 
   it("search matches canonical Persian variants across title and description", async () => {
@@ -343,36 +367,39 @@ describe("GET /api/v1/tasks", () => {
     expect(response.body.items).toEqual([]);
   });
 
-  it("supports sort tokens including reversed directions", async () => {
+  it("supports ascending and descending directions for each existing sort field", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
+    const base = new Date("2026-12-01T00:00:00.000Z");
     const alpha = await createTestTask({
       userId: user.id,
       title: "Alpha",
       priority: "LOW",
+      dueDate: "2026-12-11",
+      createdAt: new Date(base.getTime()),
+      updatedAt: new Date(base.getTime() + 2_000),
     });
     const beta = await createTestTask({
       userId: user.id,
       title: "Beta",
       priority: "HIGH",
+      dueDate: "2026-12-10",
+      createdAt: new Date(base.getTime() + 1_000),
+      updatedAt: new Date(base.getTime() + 1_000),
     });
 
-    expect(
-      (await getTasks(user.id, { sort: "title" })).body.items.map(
+    const idsFor = async (sort: string) =>
+      (await getTasks(user.id, { sort })).body.items.map(
         (item: { id: string }) => item.id,
-      ),
-    ).toEqual([alpha.id, beta.id]);
+      );
 
-    expect(
-      (await getTasks(user.id, { sort: "-title" })).body.items.map(
-        (item: { id: string }) => item.id,
-      ),
-    ).toEqual([beta.id, alpha.id]);
-
-    expect(
-      (await getTasks(user.id, { sort: "-priority" })).body.items.map(
-        (item: { id: string }) => item.id,
-      ),
-    ).toEqual([alpha.id, beta.id]);
+    expect(await idsFor("createdAt")).toEqual([alpha.id, beta.id]);
+    expect(await idsFor("-createdAt")).toEqual([beta.id, alpha.id]);
+    expect(await idsFor("dueDate")).toEqual([beta.id, alpha.id]);
+    expect(await idsFor("-dueDate")).toEqual([alpha.id, beta.id]);
+    expect(await idsFor("title")).toEqual([alpha.id, beta.id]);
+    expect(await idsFor("-title")).toEqual([beta.id, alpha.id]);
+    expect(await idsFor("updatedAt")).toEqual([beta.id, alpha.id]);
+    expect(await idsFor("-updatedAt")).toEqual([alpha.id, beta.id]);
   });
 
   it.each([
@@ -383,9 +410,8 @@ describe("GET /api/v1/tasks", () => {
     [{ page: "0" }, "bad page"],
     [{ pageSize: "101" }, "bad page size"],
     [{ dueDate: "2026-02-30" }, "bad date"],
-    [{ today: "true", overdue: "true" }, "contradictory flags"],
-    [{ dueDate: "2026-12-10", dueFrom: "2026-12-01" }, "date plus range"],
     [{ dueFrom: "2026-12-10", dueTo: "2026-12-01" }, "reversed range"],
+    [{ unexpected: "true" }, "unknown query field"],
   ])("rejects invalid list query (%s)", async (query, _label) => {
     const user = await createTestUser({ email: "owner@example.com" });
 

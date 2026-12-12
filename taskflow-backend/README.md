@@ -1,8 +1,10 @@
 # TaskFlow Backend
 
-Independent Node.js + Express 5 + TypeScript API for TaskFlow. The first
-feature slice implements authentication: registration, login, access JWTs,
-rotating refresh tokens, reuse detection, sessions, and logout.
+Node.js + Express 5 + TypeScript API for TaskFlow. This directory is an
+independent npm project inside the repository-level Git checkout. The API
+currently contains health, authentication, category, and task/Trash modules;
+product-level choices that remain open are documented as provisional in
+`../taskflow-docs/docs/features/`.
 
 ## Requirements
 
@@ -67,6 +69,16 @@ The TTL accepts an integer followed by `s`, `m`, or `h` and is capped at 15
 minutes. Access JWTs use HS256; refresh tokens are opaque 256-bit values stored
 only as HMAC-SHA256 hashes. Never commit real secrets.
 
+Public register, login, and refresh routes currently have a **provisional**
+per-process IP limit of 10 requests per 60 seconds per route. Excess requests
+receive `429 TOO_MANY_REQUESTS` and `Retry-After`; there is no account lockout.
+This is not a finalized production policy: the threshold, per-identifier
+controls, shared storage, and trusted-proxy deployment behavior remain open
+under `taskflow-docs/docs/features/01-authentication/product-decisions.md`
+(`OQ-21`). The application source does not configure Express `trust proxy`; a
+reverse-proxy deployment must explicitly validate how the client IP is
+resolved before relying on this limiter.
+
 Browser access uses an explicit CORS allowlist:
 
 ```
@@ -111,14 +123,32 @@ postgresql://taskflow:taskflow_dev_password@localhost:5433/taskflow?schema=publi
 | `npm start` | Run the compiled API |
 | `npm run lint` | Lint TypeScript sources |
 | `npm run typecheck` | Generate Prisma Client and type-check |
-| `npm test` | Run unit and integration tests (requires `taskflow_test`) |
+| `npm test` | Run unit and integration tests (requires a separately provisioned safe local `taskflow_test`) |
 | `npm run test:unit` | Run unit tests without a database |
-| `npm run test:integration` | Run HTTP/integration tests against `taskflow_test` |
+| `npm run test:integration` | Run HTTP/integration tests against the verified local `taskflow_test` |
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run prisma:generate` | Generate Prisma Client |
 | `npm run prisma:validate` | Validate the Prisma schema |
 | `npm run db:up` / `db:down` | Start/stop PostgreSQL via Docker Compose |
 | `npm run db:check` | Verify PostgreSQL connectivity |
+
+### Integration-test database safety
+
+The test runner resolves `TEST_DATABASE_URL` (or its checked-in local default); it
+never inherits the runtime `DATABASE_URL`. Before migration, and again before
+each destructive reset, guards require a PostgreSQL URL on `localhost`/loopback,
+an explicit port, a database ending in `_test`, and the `public` schema. The live
+connection must report the expected database, role, schema, and loopback server
+address, and Prisma's `DATABASE_URL` must exactly match the verified test URL.
+
+Docker Compose creates only the development database `taskflow`, not
+`taskflow_test`. Provision a separate local test database before running
+`npm test` or `npm run test:integration`; no migration or reset should run
+against the development database. Compatibility with a Docker-published
+PostgreSQL server is unverified because its reported server address may not be
+loopback. The unit test config does not run database setup; the health suite
+currently cannot load without a generated Prisma client, so a nonzero unit-test
+exit may reflect that missing build prerequisite rather than a database issue.
 
 ## Structure
 
@@ -129,14 +159,16 @@ src/
   config/env.ts          Validated environment configuration
   db/prisma.ts           Single Prisma Client instance and database ping
   db/check-connection.ts Standalone connectivity check
-  middleware/            Cross-cutting HTTP middleware (auth, errors)
-  modules/auth/          Registration, login, refresh, logout
-  modules/health/        Health module (routes -> controller -> service)
+  middleware/            CORS, auth/rate-limit, not-found and error handling
+  modules/auth/          Registration, login, refresh rotation/reuse detection, logout
+  modules/categories/    Owner-scoped CRUD, search, pagination and canonicalization
+  modules/health/        Health endpoints
+  modules/tasks/         Task CRUD, filters, dates, completion, Trash and restore
   shared/                Small shared primitives
   generated/prisma/      Generated Prisma Client (ignored by Git)
 prisma/
-  schema.prisma          Users, sessions, refresh tokens
-  migrations/            Committed auth schema migrations
+  schema.prisma          Users, sessions, refresh tokens, categories, tasks, assignments
+  migrations/            Six committed auth, category and task migrations
 tests/                   Vitest + Supertest unit and integration tests
 ```
 
