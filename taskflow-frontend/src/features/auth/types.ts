@@ -23,6 +23,41 @@ export interface SessionDto {
   device: SessionDeviceDto;
 }
 
+export type SessionStatusFilter = "active" | "revoked" | "all";
+export type SessionDisplayStatus = "active" | "revoked" | "expired";
+export type SessionRevokedReason =
+  | "LOGOUT"
+  | "REVOKE"
+  | "REVOKE_ALL"
+  | "PASSWORD_CHANGE"
+  | "PASSWORD_RESET"
+  | "REUSE_DETECTED"
+  | "ADMIN"
+  | "EXPIRED";
+
+export interface ManagedSessionDto {
+  id: string;
+  isCurrent: boolean;
+  status: SessionDisplayStatus;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  revokedAt: string | null;
+  revokedReason: SessionRevokedReason | null;
+  device: SessionDeviceDto;
+}
+
+export interface SessionListQuery {
+  status: SessionStatusFilter;
+  limit: number;
+  cursor?: string;
+}
+
+export interface SessionListResponse {
+  items: ManagedSessionDto[];
+  nextCursor: string | null;
+}
+
 export interface LoginInput {
   email: string;
   password: string;
