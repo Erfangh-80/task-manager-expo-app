@@ -98,6 +98,7 @@ function deferred<T>() {
 
 beforeEach(async () => {
   await preferencesStorage.setLocale("fa");
+  mockAuth.user.displayName = "Sara";
   mockRequestWithAuth.mockReset();
   mockLogout.mockReset();
   router?.push.mockClear();
@@ -207,6 +208,23 @@ describe("DashboardScreen", () => {
       StyleSheet.flatten(screen.getByTestId("home-header-actions").props.style)
         .flexDirection,
     ).toBe("row");
+  });
+
+  it("handles an empty display name without substituting email or fake initials", async () => {
+    mockAuth.user.displayName = "   ";
+    mockRequestWithAuth.mockResolvedValueOnce(summary());
+
+    await render(<DashboardScreen />, { wrapper: Providers });
+    await waitFor(() =>
+      expect(screen.getByTestId("dashboard-greeting").props.children).toBe(
+        "خوش آمدید",
+      ),
+    );
+
+    await fireEvent.press(screen.getByTestId("home-account-menu-trigger"));
+    expect(screen.queryByTestId("home-menu-signed-in-as")).toBeNull();
+    expect(screen.queryByTestId("home-account-avatar")).toBeNull();
+    expect(screen.getByText("sara@example.com")).toBeTruthy();
   });
 
   it("shows a first-task empty state and navigates to task creation", async () => {

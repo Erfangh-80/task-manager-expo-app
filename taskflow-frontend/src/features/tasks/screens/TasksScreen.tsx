@@ -12,7 +12,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
-import type { MessageKey } from "../../../i18n";
 import { IconButton } from "../../../components/ui/IconButton";
 import { useAuth } from "../../auth/state/AuthProvider";
 import {
@@ -23,65 +22,22 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import type { Task, TaskPriority, TaskSort, TaskStatus } from "../types";
+import type { Task } from "../types";
 import { TasksEmptyState } from "../components/TasksEmptyState";
 import { TasksErrorState } from "../components/TasksErrorState";
-import { TaskFilters } from "../components/TaskFilters";
+import {
+  TaskFilters,
+  type TaskFilterSelection,
+} from "../components/TaskFilters";
 import { TaskRow } from "../components/TaskRow";
 import { useCategoryOptions } from "../hooks/useCategoryOptions";
 import { useTasks } from "../hooks/useTasks";
-import { parseJalaliDateInput } from "../jalali";
-
 const SEARCH_DEBOUNCE_MS = 300;
-
-const SORT_CYCLE: TaskSort[] = [
-  "default",
-  "dueDate",
-  "-dueDate",
-  "createdAt",
-  "-createdAt",
-  "updatedAt",
-  "-updatedAt",
-  "title",
-  "-title",
-];
-
-function nextSort(current: TaskSort): TaskSort {
-  const index = SORT_CYCLE.indexOf(current);
-  return SORT_CYCLE[(index + 1) % SORT_CYCLE.length];
-}
 
 function Separator() {
   const styles = useThemedStyles(createStyles);
 
   return <View style={styles.separator} />;
-}
-
-function validateDateFilters(
-  dueDate: string,
-  dueFrom: string,
-  dueTo: string,
-): MessageKey | null {
-  const exactInput = dueDate.trim();
-  const fromInput = dueFrom.trim();
-  const toInput = dueTo.trim();
-  const exact = exactInput ? parseJalaliDateInput(exactInput) : null;
-  const from = fromInput ? parseJalaliDateInput(fromInput) : null;
-  const to = toInput ? parseJalaliDateInput(toInput) : null;
-
-  if (
-    (exactInput && !exact) ||
-    (fromInput && !from) ||
-    (toInput && !to)
-  ) {
-    return "tasks.errors.dueDateInvalid";
-  }
-
-  if (from && to && from > to) {
-    return "tasks.errors.dueRangeInvalid";
-  }
-
-  return null;
 }
 
 export function TasksScreen() {
@@ -109,10 +65,6 @@ export function TasksScreen() {
     reload: reloadCategories,
   } = useCategoryOptions();
   const [searchText, setSearchText] = useState(filters.query);
-  const [dueDateText, setDueDateText] = useState(filters.dueDate);
-  const [dueFromText, setDueFromText] = useState(filters.dueFrom);
-  const [dueToText, setDueToText] = useState(filters.dueTo);
-  const [dateFilterError, setDateFilterError] = useState<MessageKey | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -131,38 +83,6 @@ export function TasksScreen() {
 
     return () => clearTimeout(timer);
   }, [filters.query, refresh, searchText]);
-
-  useEffect(() => {
-    if (
-      dueDateText === filters.dueDate &&
-      dueFromText === filters.dueFrom &&
-      dueToText === filters.dueTo
-    ) {
-      return;
-    }
-
-    if (validateDateFilters(dueDateText, dueFromText, dueToText)) {
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      void refresh({
-        dueDate: dueDateText,
-        dueFrom: dueFromText,
-        dueTo: dueToText,
-      });
-    }, SEARCH_DEBOUNCE_MS);
-
-    return () => clearTimeout(timer);
-  }, [
-    dueDateText,
-    dueFromText,
-    dueToText,
-    filters.dueDate,
-    filters.dueFrom,
-    filters.dueTo,
-    refresh,
-  ]);
 
   const handleRowPress = useCallback(
     (id: string) => {
@@ -187,69 +107,15 @@ export function TasksScreen() {
     void refresh({ query: "" });
   }, [refresh]);
 
-  const handleStatusChange = useCallback(
-    (value: TaskStatus | null) => {
-      void refresh({ status: value });
+  const handleApplyFilters = useCallback(
+    (selection: TaskFilterSelection) => {
+      void refresh({ ...selection, query: searchText });
     },
-    [refresh],
+    [refresh, searchText],
   );
-
-  const handlePriorityChange = useCallback(
-    (value: TaskPriority | null) => {
-      void refresh({ priority: value });
-    },
-    [refresh],
-  );
-
-  const handleCategoryChange = useCallback(
-    (value: string | null) => {
-      void refresh({ categoryId: value });
-    },
-    [refresh],
-  );
-
-  const handleDueDateChange = useCallback(
-    (value: string) => {
-      setDueDateText(value);
-      setDateFilterError(validateDateFilters(value, dueFromText, dueToText));
-    },
-    [dueFromText, dueToText],
-  );
-
-  const handleDueFromChange = useCallback(
-    (value: string) => {
-      setDueFromText(value);
-      setDateFilterError(validateDateFilters(dueDateText, value, dueToText));
-    },
-    [dueDateText, dueToText],
-  );
-
-  const handleDueToChange = useCallback(
-    (value: string) => {
-      setDueToText(value);
-      setDateFilterError(validateDateFilters(dueDateText, dueFromText, value));
-    },
-    [dueDateText, dueFromText],
-  );
-
-  const handleTodayToggle = useCallback(() => {
-    void refresh({ today: !filters.today });
-  }, [filters.today, refresh]);
-
-  const handleOverdueToggle = useCallback(() => {
-    void refresh({ overdue: !filters.overdue });
-  }, [filters.overdue, refresh]);
-
-  const handleSortCycle = useCallback(() => {
-    void refresh({ sort: nextSort(filters.sort) });
-  }, [filters.sort, refresh]);
 
   const handleClearAll = useCallback(() => {
     setSearchText("");
-    setDueDateText("");
-    setDueFromText("");
-    setDueToText("");
-    setDateFilterError(null);
     void clearFilters();
   }, [clearFilters]);
 
@@ -319,29 +185,22 @@ export function TasksScreen() {
           searchText={searchText}
           onSearchChange={setSearchText}
           onSearchClear={handleClearSearch}
-          status={filters.status}
-          onStatusChange={handleStatusChange}
-          priority={filters.priority}
-          onPriorityChange={handlePriorityChange}
-          categoryId={filters.categoryId}
+          appliedFilters={{
+            status: filters.status,
+            priority: filters.priority,
+            categoryId: filters.categoryId,
+            dueDate: filters.dueDate,
+            dueFrom: filters.dueFrom,
+            dueTo: filters.dueTo,
+            today: filters.today,
+            overdue: filters.overdue,
+            sort: filters.sort,
+          }}
           categories={categories}
           categoriesStatus={categoriesStatus}
-          onCategoryChange={handleCategoryChange}
           onRetryCategories={() => void reloadCategories()}
-          dueDate={dueDateText}
-          dueFrom={dueFromText}
-          dueTo={dueToText}
-          dateError={dateFilterError}
-          onDueDateChange={handleDueDateChange}
-          onDueFromChange={handleDueFromChange}
-          onDueToChange={handleDueToChange}
-          today={filters.today}
-          overdue={filters.overdue}
-          onTodayToggle={handleTodayToggle}
-          onOverdueToggle={handleOverdueToggle}
-          sort={filters.sort}
-          onSortCycle={handleSortCycle}
-          onClearAll={handleClearAll}
+          onApplyFilters={handleApplyFilters}
+          onResetFilters={handleClearAll}
         />
       </View>
 

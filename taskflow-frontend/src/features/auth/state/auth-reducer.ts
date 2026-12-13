@@ -16,6 +16,7 @@ export type AuthAction =
   | { type: "RESTORED"; accessToken: string }
   | { type: "SIGNED_IN"; accessToken: string; user: UserDto; session: SessionDto }
   | { type: "TOKENS_REFRESHED"; accessToken: string }
+  | { type: "USER_RESTORED"; user: UserDto }
   | { type: "SIGNED_OUT"; notice?: MessageKey };
 
 export const initialAuthState: AuthState = {
@@ -52,6 +53,10 @@ export function authReducer(state: AuthState, action: AuthAction): AuthState {
         accessToken: action.accessToken,
         notice: null,
       };
+    case "USER_RESTORED":
+      return state.status === "authenticated"
+        ? { ...state, user: action.user }
+        : state;
     case "SIGNED_OUT":
       return {
         ...initialAuthState,

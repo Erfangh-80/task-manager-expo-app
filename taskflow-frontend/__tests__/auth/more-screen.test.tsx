@@ -1,9 +1,15 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import type { PropsWithChildren } from "react";
-import { StyleSheet } from "react-native";
+import { Pressable, StyleSheet, Text } from "react-native";
 
+import { authApi } from "../../src/features/auth/api/auth-api";
 import { MoreScreen } from "../../src/features/auth/screens/MoreScreen";
-import { AuthProvider } from "../../src/features/auth/state/AuthProvider";
+import { AuthProvider, useAuth } from "../../src/features/auth/state/AuthProvider";
 import { tokenStorage } from "../../src/features/auth/storage/token-storage";
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
@@ -19,8 +25,27 @@ function Providers({ children }: PropsWithChildren) {
   );
 }
 
+function TestLoginControl() {
+  const { login } = useAuth();
+
+  return (
+    <Pressable
+      testID="test-login"
+      onPress={() =>
+        void login({ email: "noor@example.com", password: "correct horse battery" })
+      }
+    >
+      <Text>Sign in for test</Text>
+    </Pressable>
+  );
+}
+
 beforeEach(async () => {
   await tokenStorage.clear();
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 describe("MoreScreen preferences", () => {
@@ -40,6 +65,51 @@ describe("MoreScreen preferences", () => {
     expect(screen.getByTestId("language-option-en").props.accessibilityState).toEqual({
       selected: true,
     });
+  });
+
+  it("shows the authenticated display name on the account surface", async () => {
+    const login = jest.spyOn(authApi, "login").mockResolvedValue({
+      accessToken: "access-token",
+      refreshToken: "refresh-token",
+      session: {
+        id: "session-1",
+        createdAt: "2026-12-01T10:00:00.000Z",
+        lastSeenAt: "2026-12-01T10:00:00.000Z",
+        expiresAt: "2027-01-01T10:00:00.000Z",
+        device: {
+          deviceId: null,
+          label: null,
+          platform: null,
+          appVersion: null,
+        },
+      },
+      user: {
+        id: "user-1",
+        email: "noor@example.com",
+        displayName: "Noor Example",
+        timezone: "Europe/Amsterdam",
+        isActive: true,
+        createdAt: "2026-12-01T10:00:00.000Z",
+        updatedAt: "2026-12-01T10:00:00.000Z",
+      },
+    });
+
+    await render(
+      <>
+        <MoreScreen />
+        <TestLoginControl />
+      </>,
+      { wrapper: Providers },
+    );
+    await fireEvent.press(screen.getByTestId("test-login"));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("more-account-display-name").props.children).toBe(
+        "Noor Example",
+      ),
+    );
+    expect(screen.getByText("noor@example.com")).toBeTruthy();
+    expect(login).toHaveBeenCalledTimes(1);
   });
 
   it("switches among system, light, and dark themes and recolors the current screen", async () => {

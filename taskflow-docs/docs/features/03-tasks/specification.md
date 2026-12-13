@@ -3,20 +3,20 @@
 | Field | Value |
 |---|---|
 | Feature ID | `03-tasks` |
-| Status | **Provisional implementation baseline — recommendations are not Product Owner approved** |
+| Status | **Approved contract reconciliation for OQ-TASK-02–07 and -15/-16; remaining decisions are open, provisional, or out of scope** |
 | Feature owner | Product Owner |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Related architecture | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Dependencies | [`01-authentication`](../01-authentication/specification.md), [`02-categories`](../02-categories/specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
-| Implementation status | Core backend and frontend flows exist, with implementation-level choices still provisional. The 2026-12-12 update adds frontend category/exact-date/range filters and account-timezone overdue presentation when profile data is available. Frontend checks pass; PostgreSQL filter semantics were not verified. See `technical-design.md` and the system architecture for complete validation limits. |
+| Implementation status | Core backend and frontend flows exist. `OQ-TASK-02`–`-07` and `-15`/`-16` are reconciled to the Product Owner decisions; `OQ-TASK-14` remains out of scope. The current frontend keeps search visible and moves advanced filters/sort into a scrollable bottom sheet with draft Apply/Reset and an active count; cold-start profile hydration uses the authenticated `GET /auth/me` contract. Under Node 24.24.0, backend lint and unit tests passed (26 files / 245 tests); frontend Jest passed (35 suites / 224 tests), with lint, typecheck, and Expo web export also passing. PostgreSQL integration, Prisma validation/backend typecheck/build, and physical-device verification remain unverified. See `technical-design.md` for exact evidence and limits. |
 
 > **Authority note.** This document defines the product behavior of the Tasks feature. It is subordinate to `docs/specification.md` (§1.5–§1.7, §2.4, §3, §4.1, §5). If this document and the main specification conflict, the main specification wins and this document must be corrected. Task, Trash, Search, Dashboard, and Category behavior outside the approved Task contract is not redefined here.
 
-> **Decision status note.** The Tasks feature inherited an approved Task contract from the main specification but several implementation-level contract details remain open. Every recommendation in `product-decisions.md` is labelled **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Acceptance criteria marked **†** depend on a provisional decision. Current code follows some recommendations provisionally; it does not approve them. Keep the main specification's approved contracts separate from provisional implementation behavior.
+> **Decision status note.** `OQ-TASK-04` date semantics were approved on 2026-12-12. The Product Owner approved `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` on 2026-12-13; the category response ordering in `OQ-TASK-15` is covered by the `OQ-TASK-07` approval. These decisions are recorded in `product-decisions.md` §7. `OQ-TASK-14` is out of scope: no task quota or task-specific mutation rate limiting is implemented. Other recommendations remain **PROVISIONAL — NOT PRODUCT OWNER APPROVED** unless separately recorded as approved. Acceptance criteria marked **†** depend on a provisional decision. Keep the main specification's approved contracts separate from provisional implementation behavior.
 >
-> **Implementation/verification note.** The 2026-12-12 implementation update exposes category, exact due-date, and date-range controls in the frontend and wires them to the existing task-list request contract. The frontend also calculates the overdue badge using the account timezone when profile data is available; it suppresses the badge when the timezone is unknown rather than falling back to the device timezone. UI/request and fixed-instant timezone tests pass, but PostgreSQL filter semantics were not verified in this mission. These implementation notes do not change the product contract or resolve open questions; the main specification remains authoritative.
+> **Implementation/verification note.** The current Tasks screen keeps search visible and places status, priority, category, date, today/overdue, and sort controls in an accessible scrollable bottom sheet. Draft controls apply only on confirmation; Reset clears applied filters and search. The active count reflects applied search/filter/sort state. The client validates date conflicts locally and the backend schema enforces the approved `OQ-TASK-04` combinations. The frontend restores the authenticated `UserDto` through `GET /auth/me` after cold-start token refresh so account-timezone overdue presentation can resume. Frontend tests/lint/typecheck/web export and focused backend unit checks pass; database-backed filter/profile integration and backend typecheck were not verified in this environment. Other provisional choices remain unresolved; the main specification and recorded product decisions remain authoritative.
 
 > **Sequencing note.** The current folder labels and migration order follow the recommendation `01-authentication` → `02-categories` → `03-tasks`, but Product Owner approval remains open under `OQ-TASK-01` and `OQ-CAT-01`. The concrete implementation dependency is that Categories created the `UNIQUE (id, user_id)` target and the Tasks migration created `task_categories` with same-owner constraints. This repository state does not approve the feature-order decision.
 
@@ -122,7 +122,7 @@ Tasks does not define:
 - Drag-and-drop ordering or manual task rank.
 - Bulk edit/delete/restore.
 - Offline mode, optimistic mutation queues, or conflict resolution beyond last-write-wins.
-- Rate limiting or per-user task caps (see `OQ-TASK-14`).
+- Active-task quotas on task creation/restoration and task-specific mutation rate limiting; any broader abuse controls remain project-wide and outside Feature 03 (`OQ-TASK-14`).
 - Any endpoint or behavior not defined by the approved Task contract or a documented provisional decision.
 
 ---
@@ -162,11 +162,11 @@ Tasks does not define:
 | ID | Requirement | Status |
 |---|---|---|
 | FR-TASK-007 | `POST /api/v1/tasks` MUST accept `{ title, description?, status?, priority?, dueDate?, categoryIds? }`. | Approved (main spec §2.4) |
-| FR-TASK-008 | `title` MUST be required and validated per §5. | Approved + Provisional (`OQ-TASK-06`) |
+| FR-TASK-008 | `title` MUST be required and validated per §5, including the approved 120-code-point maximum. | Approved (OQ-TASK-06, 2026-12-13) |
 | FR-TASK-009 | `status` defaults to `TODO`; `priority` defaults to `MEDIUM`; `categoryIds` defaults to `[]`. | Approved |
-| FR-TASK-010 | A successful create MUST return `201` with the created task resource. | Provisional (`OQ-TASK-02`) |
+| FR-TASK-010 | A successful create MUST return `201` with the created task resource. | Approved (`OQ-TASK-02`, 2026-12-13) |
 | FR-TASK-011 | Created tasks MUST be active (`deletedAt = null`) and MUST have `completedAt = null` unless the initial status is `DONE`; a `DONE` create MUST set `completedAt` to the server time. | Derived from main spec §4.1 |
-| FR-TASK-012 | When `categoryIds` is supplied, every ID MUST belong to the authenticated user. Missing, foreign, or duplicate handling follows §5. | Approved (composite FK) + Provisional (`OQ-TASK-07`) |
+| FR-TASK-012 | When `categoryIds` is supplied, deduplicate UUIDs before the maximum of 100 unique IDs; every ID MUST belong to the authenticated user; missing/foreign IDs MUST return `404 NOT_FOUND`; assignment replacement MUST be atomic. | Approved (`OQ-TASK-07`, 2026-12-13; composite FK) |
 | FR-TASK-013 | Assignment creation and task creation MUST be atomic: a category failure MUST create no task and no assignments. | Derived |
 
 ### 4.3 List, Search, Filter, and Sort
@@ -176,10 +176,10 @@ Tasks does not define:
 | FR-TASK-014 | `GET /api/v1/tasks` MUST return only the authenticated user’s active tasks (`deletedAt = null`). | Approved |
 | FR-TASK-015 | The list MUST support `status`, `priority`, `categoryId`, `dueDate`, `dueFrom`, `dueTo`, `today=true`, `overdue=true`, `q`, `sort`, `page`, and `pageSize`. | Approved (main spec §2.4) |
 | FR-TASK-016 | Default active ordering MUST be `priority DESC, dueDate ASC NULLS LAST, createdAt DESC`. | Approved (main spec §4.1) |
-| FR-TASK-017 | `today=true` MUST select tasks whose due date equals the user-local current date; `overdue=true` MUST select tasks due before that date. Both use the stored IANA timezone and exclude `DONE`. | Provisional (`OQ-TASK-04`) |
-| FR-TASK-018 | `q` MUST be canonicalized with `app_canonicalize_text` and matched as a literal substring over canonicalized title and description. `%` and `_` MUST be literal. | Approved (main spec §3) + Provisional (`OQ-TASK-05`) |
+| FR-TASK-017 | `today=true` MUST select tasks whose due date equals the user-local current date; `overdue=true` MUST select tasks due before that date. Both use the stored IANA timezone and exclude `DONE`. | Approved (`OQ-TASK-04`, 2026-12-12) |
+| FR-TASK-018 | `q` MUST be canonicalized with `app_canonicalize_text` and matched as a literal substring over canonicalized title and description. `%` and `_` MUST be literal; whitespace-only input means no filter; non-empty input that canonicalizes to empty MUST return `400 VALIDATION_ERROR`. | Approved (OQ-TASK-05, 2026-12-13; main spec §3) |
 | FR-TASK-019 | `categoryId` MUST filter to active tasks assigned to that owned category. A category filter that does not belong to the user MUST return an empty page, not another user’s data. | Derived |
-| FR-TASK-020 | Pagination MUST use `page` (default 1) and `pageSize` (default 20, maximum 100) and return `{ items, page, pageSize, total }`. | Provisional (`OQ-TASK-02`) |
+| FR-TASK-020 | Pagination MUST use `page` (default 1) and `pageSize` (default 20, maximum 100) and return `{ items, page, pageSize, total }`. | Approved (`OQ-TASK-02`, 2026-12-13) |
 | FR-TASK-021 | The list MUST use a deterministic tie-breaker by `id DESC` so pages do not duplicate or omit rows. | Derived |
 | FR-TASK-022 | An empty result MUST return `200` with an empty `items` array and `total = 0`, never `404`. | Derived |
 
@@ -189,11 +189,11 @@ Tasks does not define:
 |---|---|---|
 | FR-TASK-023 | `GET /api/v1/tasks/:taskId` MUST return an active owned task; otherwise `404 NOT_FOUND`. | Approved |
 | FR-TASK-024 | `PATCH /api/v1/tasks/:taskId` MUST accept partial `title`, `description`, `status`, `priority`, `dueDate`, and `categoryIds`. | Approved |
-| FR-TASK-025 | A PATCH with no recognized writable field MUST return `400 VALIDATION_ERROR`. | Provisional (`OQ-TASK-02`) |
+| FR-TASK-025 | An empty PATCH body MUST return `400 VALIDATION_ERROR`. | Approved (`OQ-TASK-02`, 2026-12-13) |
 | FR-TASK-026 | When `categoryIds` is present, assignments MUST be replaced atomically. `[]` clears all assignments. | Approved |
 | FR-TASK-027 | Status transitions MUST enforce the `completedAt` invariant: entering `DONE` sets it to server time; staying `DONE` preserves it; leaving `DONE` clears it. | Approved |
-| FR-TASK-028 | A successful PATCH MUST return `200` with the updated task. A no-op PATCH MAY return the current task without changing `updatedAt`. | Provisional (`OQ-TASK-02`) |
-| FR-TASK-029 | `dueDate` supplied as `null` MUST clear the due date; `description` supplied as `null` (or empty after trimming) MUST clear the description. | Provisional (`OQ-TASK-06`) |
+| FR-TASK-028 | A successful PATCH MUST return `200` with the updated task; a no-op PATCH MUST return the current resource without changing `updatedAt`. | Approved (`OQ-TASK-02`, 2026-12-13) |
+| FR-TASK-029 | `dueDate` supplied as `null` MUST clear the due date; `description` supplied as `null` (or empty after trimming) MUST clear the description. | Current behavior retained; OQ-TASK-06 specifically approves length limits only. |
 
 ### 4.5 Soft Delete, Trash, and Restore
 
@@ -220,7 +220,8 @@ Tasks does not define:
 | FR-TASK-043 | The list MUST use a virtualized list and stable row callbacks; it MUST NOT map all rows inside a `ScrollView`. | Derived performance requirement |
 | FR-TASK-044 | The client MUST reuse `requestWithAuth`, `ApiError`, the existing i18n/theme providers, and the source-only integration boundary; it MUST NOT introduce a shared runtime package. | Derived integration requirement |
 | FR-TASK-045 | The client MUST cancel stale list/detail requests, ignore out-of-date responses, prevent duplicate submits, and avoid optimistic mutations. | Derived quality/security requirement |
-| FR-TASK-046 | Due dates MUST be displayed in the Jalali calendar while the API/storage remain Gregorian `YYYY-MM-DD`. | Approved (main spec §0, §4.1) + Provisional (`OQ-TASK-11`) |
+| FR-TASK-046 | Due dates MUST be displayed in the Jalali calendar while the API/storage remain Gregorian `YYYY-MM-DD`. | Approved (main spec §0, §4.1) + Provisional (`OQ-TASK-11` input choice) |
+| FR-TASK-047 | Task create/update bodies, task list/Trash queries, and task parameter objects MUST reject unknown fields with `400 VALIDATION_ERROR`. | Approved (`OQ-TASK-16`, 2026-12-13) |
 
 ---
 
@@ -230,20 +231,20 @@ Tasks does not define:
 
 | Field | Rule | Status |
 |---|---|---|
-| `title` | Required string. Trim surrounding whitespace. 1–200 Unicode code points. Reject C0/C1 controls, line/paragraph separators, and bidi override/isolate controls. Allow Unicode letters, digits, punctuation, emoji, ZWNJ/ZWJ. | Provisional (`OQ-TASK-06`) |
-| `description` | Optional string or `null`. Trim surrounding whitespace; empty becomes `null`. Maximum 5,000 Unicode code points. Reject the same forbidden control characters except line breaks, which are allowed in a multi-line description. | Provisional (`OQ-TASK-06`) |
+| `title` | Required string. Trim surrounding whitespace. 1–120 Unicode code points. Reject C0/C1 controls, line/paragraph separators, and bidi override/isolate controls. Allow Unicode letters, digits, punctuation, emoji, ZWNJ/ZWJ. | Length limit approved (`OQ-TASK-06`, 2026-12-13); remaining validation is current behavior. |
+| `description` | Optional string or `null`. Trim surrounding whitespace; empty becomes `null`. Maximum 2,000 Unicode code points. Reject the same forbidden control characters except line breaks, which are allowed in a multi-line description. | Length limit approved (`OQ-TASK-06`, 2026-12-13); remaining validation is current behavior. |
 | `status` | Enum `TODO`, `IN_PROGRESS`, `DONE`; default `TODO`. | Approved |
 | `priority` | Enum `LOW`, `MEDIUM`, `HIGH`, `URGENT`; default `MEDIUM`. | Approved |
 | `dueDate` | `YYYY-MM-DD` or `null`; must be a real Gregorian calendar date. Datetime strings are rejected. | Approved |
-| `categoryIds` | Array of UUIDs, maximum 100. Duplicates are deduplicated. Missing/foreign category → `404 NOT_FOUND`. | Provisional (`OQ-TASK-07`) |
+| `categoryIds` | Array of UUIDs. Deduplicate before enforcing a maximum of 100 unique IDs. Missing/foreign category → `404 NOT_FOUND`; replacement is atomic; response `categories` and `categoryIds` order by category name ASC, then id ASC. | Approved (`OQ-TASK-07`, 2026-12-13; `OQ-TASK-15` covered) |
 | `taskId` | Valid UUID; invalid → `400 VALIDATION_ERROR`; missing/foreign → `404 NOT_FOUND`. Active-only reads/updates return `404` for trashed tasks; DELETE of an owned task already in Trash returns idempotent `204`. | Derived / existing API behavior |
-| `q` | Optional; trim; maximum 100 code points; canonicalized before matching; empty means no filter; `%`/`_` literal. | Approved + Provisional |
-| `sort` | `default`, `priority`, `dueDate`, `createdAt`, `updatedAt`, or `title`; an optional leading `-` reverses the field’s natural direction. | Provisional (`OQ-TASK-03`) |
-| `page` | Integer ≥ 1, default 1. | Provisional (`OQ-TASK-02`) |
-| `pageSize` | Integer 1–100, default 20. | Provisional (`OQ-TASK-02`) |
-| `today` / `overdue` | Literal `true`/`false`; `true` enables the filter. | Provisional (`OQ-TASK-04`) |
-| `dueFrom` / `dueTo` | Optional DATE-only; inclusive; `dueFrom` must not be after `dueTo`. | Provisional (`OQ-TASK-04`) |
-| PATCH body | At least one writable field. Unknown fields are ignored by schema stripping and never become writable. | Provisional / project policy |
+| `q` | Optional; trim; maximum 100 code points; canonicalized before matching; whitespace-only means no filter; non-empty input that canonicalizes to empty returns `400 VALIDATION_ERROR`; `%`/`_` are literal. | Approved (`OQ-TASK-05`, 2026-12-13) |
+| `sort` | `dueDate`, `createdAt`, `updatedAt`, or `title`, optionally prefixed with `-`. Omitted sort selects the approved default; explicit `default` and priority tokens are rejected. Descending due-date keeps nulls last. | Approved (`OQ-TASK-03`, 2026-12-13) |
+| `page` | Integer ≥ 1, default 1. | Approved (`OQ-TASK-02`, 2026-12-13) |
+| `pageSize` | Integer 1–100, default 20. | Approved (`OQ-TASK-02`, 2026-12-13) |
+| `today` / `overdue` | Literal `true`/`false`; `true` enables the filter; both cannot be true together. | Approved (`OQ-TASK-04`, 2026-12-12) |
+| `dueFrom` / `dueTo` | Optional DATE-only; inclusive; `dueFrom` must not be after `dueTo`; exact `dueDate` cannot be combined with either range bound. | Approved (`OQ-TASK-04`, 2026-12-12) |
+| Create/update body and task list/Trash query | Unknown fields are rejected with `400 VALIDATION_ERROR`; PATCH must include at least one writable field. | Approved (`OQ-TASK-16`, 2026-12-13; empty PATCH `OQ-TASK-02`) |
 
 ### 5.2 Date Rules
 
@@ -275,8 +276,8 @@ Tasks does not define:
 | BR-TASK-07 | A trashed task is invisible to active endpoints; detail/update return `404`, while repeat DELETE for the same owned task returns `204`. Restore is available only while the task still exists in Trash; category deletion permanently removes affected tasks. | Existing API behavior plus latest category-delete requirement |
 | BR-TASK-08 | The last write wins between concurrent updates; no ETag/version field exists in the approved schema. | Derived |
 | BR-TASK-09 | `completedAt` is never client-writable and is not included in create/update schemas. | Approved |
-| BR-TASK-10 | Category summaries are ordered by category name ascending, then id, and `categoryIds` follows the same order for deterministic responses. | Provisional (`OQ-TASK-15`) |
-| BR-TASK-11 | A no-op PATCH returns the current task without bumping `updatedAt`. | Provisional (`OQ-TASK-02`) |
+| BR-TASK-10 | Category summaries are ordered by category name ascending, then id, and `categoryIds` follows the same order for deterministic responses. | Approved (`OQ-TASK-07`; `OQ-TASK-15` covered, 2026-12-13) |
+| BR-TASK-11 | A no-op PATCH returns the current task without bumping `updatedAt`. | Approved (`OQ-TASK-02`, 2026-12-13) |
 | BR-TASK-12 | Restore preserves the trashed task's existing assignments. A category hard-delete cascade removes the whole assigned task, so that task is no longer restorable. | Derived from approved Trash and category-delete behavior |
 
 ---
@@ -361,7 +362,7 @@ sequenceDiagram
 | GET | `/trash/tasks` | `page`, `pageSize` | `200 { items, page, pageSize, total }` |
 | POST | `/trash/tasks/:taskId/restore` | — | `200 Task` |
 
-### 7.3 Task Representation (Provisional `OQ-TASK-02`)
+### 7.3 Task Representation (`OQ-TASK-02` approved)
 
 ```json
 {
@@ -380,27 +381,29 @@ sequenceDiagram
 }
 ```
 
-### 7.4 List Contract (Provisional `OQ-TASK-02`–`06`, `15`)
+### 7.4 List Contract (`OQ-TASK-02`–`-05`, `-16` approved)
 
 Query parameters: `status`, `priority`, `categoryId`, `dueDate`, `dueFrom`, `dueTo`, `today`, `overdue`, `q`, `sort`, `page`, `pageSize`.
 
 Rules:
 
-- Only active tasks are returned.
-- All supplied filters combine with AND.
-- `dueDate` cannot be combined with `dueFrom`/`dueTo`; `today=true` and `overdue=true` are mutually exclusive.
-- Default sort is `priority DESC, dueDate ASC NULLS LAST, createdAt DESC, id DESC`.
-- `total` counts matching active rows, not the page length.
-- Invalid enum, UUID, date, range, page, pageSize, or sort → `400 VALIDATION_ERROR`.
+- Only active tasks are returned; all compatible supplied filters combine with AND.
+- `dueDate` cannot be combined with `dueFrom`/`dueTo`; `dueFrom`/`dueTo` are inclusive and ordered; `today=true` and `overdue=true` are mutually exclusive. Today and overdue use the user’s stored timezone and exclude `DONE` (`OQ-TASK-04`, approved 2026-12-12).
+- Omitted `sort` selects `priority DESC, dueDate ASC NULLS LAST, createdAt DESC, id DESC`. Explicit sort tokens are `dueDate`, `createdAt`, `updatedAt`, or `title`, optionally prefixed with `-`; `default` and priority tokens are rejected. Descending due-date keeps nulls last (`OQ-TASK-03`, approved 2026-12-13).
+- Whitespace-only `q` means no filter. Non-empty input that canonicalizes to empty returns `400 VALIDATION_ERROR`. Other search input is a literal canonical substring over title and description; `%` and `_` are literal (`OQ-TASK-05`, approved 2026-12-13).
+- `page` defaults to 1; `pageSize` defaults to 20 and has a maximum of 100. List and Trash responses use `{ items, page, pageSize, total }`; `total` counts matching rows, not page length (`OQ-TASK-02`, approved 2026-12-13).
+- Invalid enum, UUID, date, range, page, pageSize, sort, or unknown query field returns `400 VALIDATION_ERROR`. Empty results still return `200` with an empty `items` array.
 
-Trash list accepts only `page` and `pageSize` and returns trashed rows ordered by `deletedAt DESC, id DESC`.
+Trash list accepts only `page` and `pageSize`; unknown query fields return `400 VALIDATION_ERROR`. It returns trashed rows ordered by `deletedAt DESC, id DESC`.
 
 ### 7.5 Create/Update Validation and Errors
 
 | Condition | Response |
 |---|---|
 | Missing/invalid token | `401 UNAUTHORIZED` |
-| Invalid body/query/params/UUID/date/enum/page | `400 VALIDATION_ERROR` with optional `details.issues` |
+| Invalid body/query/params/UUID/date/enum/page; non-empty canonical-empty search | `400 VALIDATION_ERROR` with optional `details.issues` |
+| Unknown task body, query, or parameter field | `400 VALIDATION_ERROR` (strict schemas; `OQ-TASK-16`) |
+| Empty PATCH body | `400 VALIDATION_ERROR`; a no-op PATCH returns the current resource without changing `updatedAt` (`OQ-TASK-02`) |
 | Task missing, foreign, or trashed (where active required) | `404 NOT_FOUND` |
 | Task not trashed on restore | `404 NOT_FOUND` |
 | Any `categoryIds` entry missing/foreign | `404 NOT_FOUND` |
@@ -484,10 +487,11 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 | ID | Criterion |
 |---|---|
 | AC-TASK-CREATE-01 | A valid create returns `201`, defaults `TODO`/`MEDIUM`/`[]`, and round-trips title, description, due date, and categories. |
-| AC-TASK-CREATE-02 | Missing/blank/too-long/invalid title returns `400`; unknown fields are not written. |
+| AC-TASK-CREATE-02 | Missing/blank/invalid title, title over 120 code points, or description over 2,000 code points returns `400`; unknown request fields return `400 VALIDATION_ERROR` and are never written. |
 | AC-TASK-CREATE-03 | `categoryIds` are persisted atomically and returned as embedded summaries. |
 | AC-TASK-CREATE-04 | Creating with `status=DONE` sets a server-managed `completedAt`. |
 | AC-TASK-CREATE-05 | A failed category validation creates neither the task nor assignments. |
+| AC-TASK-CREATE-06 | No active-task quota blocks create or restore after the user exceeds 10,000 active tasks; task mutation routes apply no task-specific rate limiter. |
 
 ### 10.3 List, Search, Filter, Sort
 
@@ -495,11 +499,12 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 |---|---|
 | AC-TASK-LIST-01 | Only active owned tasks appear in default order `priority DESC, dueDate ASC NULLS LAST, createdAt DESC, id DESC`. |
 | AC-TASK-LIST-02 | Pagination returns correct `total`, page, and pageSize with no duplicates/omissions. |
-| AC-TASK-LIST-03 | `q` matches canonicalized title/description variants and treats `%`/`_` literally. |
+| AC-TASK-LIST-03 | `q` matches canonicalized title/description variants and treats `%`/`_` literally; whitespace-only input is unfiltered; non-empty canonical-empty input returns `400 VALIDATION_ERROR`. |
 | AC-TASK-LIST-04 | Status, priority, category, due-date, and date-range filters combine correctly. |
 | AC-TASK-LIST-05 | `today` and `overdue` use the user’s stored timezone and exclude `DONE`. |
-| AC-TASK-LIST-06 | Each supported sort produces deterministic ordering; invalid sort returns `400`. |
+| AC-TASK-LIST-06 | Supported sorts are `dueDate`, `createdAt`, `updatedAt`, or `title` with optional `-`; omitted sort uses the approved default; explicit `default`/priority tokens return `400`; descending due-date keeps nulls last. |
 | AC-TASK-LIST-07 | Empty results return `200` with `total = 0`. |
+| AC-TASK-LIST-08 | Unknown query fields on task list or Trash return `400 VALIDATION_ERROR`; pagination defaults to page 1 and pageSize 20, maximum 100. |
 
 ### 10.4 Detail and Update
 
@@ -507,10 +512,10 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 |---|---|
 | AC-TASK-UPDATE-01 | Detail returns an active owned task; missing/foreign/trashed returns `404`. |
 | AC-TASK-UPDATE-02 | Entering `DONE` sets `completedAt`; staying `DONE` preserves it; leaving `DONE` clears it. |
-| AC-TASK-UPDATE-03 | Clients cannot write `completedAt`; a supplied value is ignored by schema stripping. |
-| AC-TASK-UPDATE-04 | `categoryIds` replacement is atomic; `[]` clears assignments; duplicates are deduplicated. |
+| AC-TASK-UPDATE-03 | Clients cannot write `completedAt`; supplying it or any other unknown update field returns `400 VALIDATION_ERROR`. |
+| AC-TASK-UPDATE-04 | `categoryIds` replacement is atomic; `[]` clears assignments; duplicates are deduplicated before the 100-unique-ID maximum; missing/foreign IDs return `404`; response categories are ordered by name then id. |
 | AC-TASK-UPDATE-05 | Clearing `dueDate`/`description` with `null` works; empty PATCH returns `400`. |
-| AC-TASK-UPDATE-06 | A successful update bumps `updatedAt`; a no-op returns the current resource. |
+| AC-TASK-UPDATE-06 | A successful changed update bumps `updatedAt`; a no-op returns the current resource without changing `updatedAt`. |
 
 ### 10.5 Delete, Trash, Restore
 
@@ -585,28 +590,28 @@ See §1.4 and §2.2. In particular, this feature does not implement Dashboard, p
 
 ---
 
-## 14. Open Questions (Provisional Baseline)
+## 14. Open Questions and Decisions
 
-All questions are tracked in `product-decisions.md` with recommendations marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Evidence and risks are recorded there and in §16.
+Seven OQ items remain open or deferred. Approved decisions and scope exclusions are recorded in `product-decisions.md` and reflected in this specification; remaining recommendations are marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**.
 
-| OQ | Topic |
-|---|---|
-| `OQ-TASK-01` | Confirm Tasks as Feature 03 and order after Categories |
-| `OQ-TASK-02` | Response envelope, statuses, page-based pagination, no-op semantics |
-| `OQ-TASK-03` | `sort` token semantics |
-| `OQ-TASK-04` | Date-filter combinations and today/overdue pending-only semantics |
-| `OQ-TASK-05` | Search scope/index and empty canonical query |
-| `OQ-TASK-06` | Title/description limits and normalization |
-| `OQ-TASK-07` | `categoryIds` validation, duplicates, maximum, error mapping |
-| `OQ-TASK-08` | Trash UX and delete/restore idempotency |
-| `OQ-TASK-09` | Navigation entry and screen placement |
-| `OQ-TASK-10` | Quick status toggle vs form-only status |
-| `OQ-TASK-11` | Due-date input/display and Jalali behavior |
-| `OQ-TASK-12` | Whether `completedAt` is displayed |
-| `OQ-TASK-13` | Offline/caching/optimistic updates |
-| `OQ-TASK-14` | Task caps/rate limiting |
-| `OQ-TASK-15` | Category summary ordering |
-| `OQ-TASK-16` | Unknown-field policy alignment with Authentication `OQ-22` |
+| OQ | Topic | Status |
+|---|---|---|
+| `OQ-TASK-01` | Confirm Tasks as Feature 03 and order after Categories | Open |
+| `OQ-TASK-02` | Response envelope, statuses, page-based pagination, no-op semantics | Approved, 2026-12-13 |
+| `OQ-TASK-03` | `sort` token semantics | Approved, 2026-12-13 |
+| `OQ-TASK-04` | Date-filter combinations and today/overdue pending-only semantics | Approved, 2026-12-12 |
+| `OQ-TASK-05` | Search scope/index and empty canonical query | Approved, 2026-12-13 |
+| `OQ-TASK-06` | Title/description limits and normalization | Length limits approved; existing normalization retained |
+| `OQ-TASK-07` | `categoryIds` validation, duplicates, maximum, error mapping | Approved, 2026-12-13 |
+| `OQ-TASK-08` | Trash UX and delete/restore idempotency | Open |
+| `OQ-TASK-09` | Navigation entry and screen placement | Open |
+| `OQ-TASK-10` | Quick status toggle vs form-only status | Open |
+| `OQ-TASK-11` | Due-date input/display and Jalali behavior | Open (input choice) |
+| `OQ-TASK-12` | Whether `completedAt` is displayed | Deferred |
+| `OQ-TASK-13` | Offline/caching/optimistic updates | Deferred |
+| `OQ-TASK-14` | Task caps/rate limiting | Out of scope: no task quota or task-specific mutation rate limiting |
+| `OQ-TASK-15` | Category summary ordering | Covered by `OQ-TASK-07` approval, 2026-12-13 |
+| `OQ-TASK-16` | Unknown-field policy alignment with Authentication `OQ-22` | Approved, 2026-12-13 |
 
 ---
 
@@ -638,11 +643,11 @@ All questions are tracked in `product-decisions.md` with recommendations marked 
 
 ### 16.2 Unresolved Items
 
-- Product Owner sign-off for all `OQ-TASK-*` items.
-- Whether `today`/`overdue` should include `DONE` tasks.
-- Whether page-based pagination or cursor pagination is the long-term list contract.
-- Whether the Jalali date input should become a picker rather than an ISO text field with Jalali preview.
-- Whether Trash should eventually auto-expire or support permanent delete.
+- Product Owner decisions for `OQ-TASK-01`, `-08` through `-13` remain open or deferred as listed in §14.
+- Whether the Jalali date input should become a picker rather than an ISO text field with Jalali preview (`OQ-TASK-11`).
+- Whether Trash should eventually auto-expire or support permanent delete; permanent task deletion remains out of scope.
+- Page-based pagination is the approved Feature 03 contract; revisit cursor pagination only as a future scale concern, not as an open Feature 03 decision.
+- Task quotas and task-specific mutation rate limiting remain out of scope (`OQ-TASK-14`).
 
 ### 16.3 Change Control
 

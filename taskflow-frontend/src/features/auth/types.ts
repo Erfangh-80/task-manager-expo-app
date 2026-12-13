@@ -47,6 +47,10 @@ export interface RefreshResponse {
   refreshToken: string;
 }
 
+export interface CurrentUserResponse {
+  user: UserDto;
+}
+
 export interface RegisterResponse {
   user: UserDto;
 }

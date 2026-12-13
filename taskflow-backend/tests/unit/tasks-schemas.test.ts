@@ -195,21 +195,26 @@ describe("listTasksQuerySchema", () => {
     );
   });
 
-  it("allows today and overdue together for AND-intersection semantics", () => {
+  it("rejects the mutually exclusive today and overdue filters together", () => {
     expect(
       listTasksQuerySchema.safeParse({ today: "true", overdue: "true" })
         .success,
-    ).toBe(true);
+    ).toBe(false);
   });
 
-  it("allows exact dates and ranges to combine with AND", () => {
+  it("rejects an exact date combined with either range bound", () => {
     expect(
       listTasksQuerySchema.safeParse({
         dueDate: "2026-12-10",
         dueFrom: "2026-12-01",
+      }).success,
+    ).toBe(false);
+    expect(
+      listTasksQuerySchema.safeParse({
+        dueDate: "2026-12-10",
         dueTo: "2026-12-20",
       }).success,
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("rejects a reversed date range", () => {
@@ -253,9 +258,14 @@ describe("listTasksQuerySchema", () => {
 
   it("trims search input and restricts it to 100 code points", () => {
     expect(listTasksQuerySchema.parse({ q: "  report  " }).q).toBe("report");
+    expect(listTasksQuerySchema.safeParse({ q: "   " }).success).toBe(true);
     expect(
       listTasksQuerySchema.safeParse({ q: "a".repeat(101) }).success,
     ).toBe(false);
+  });
+
+  it("rejects non-empty search input that canonicalizes to empty", () => {
+    expect(listTasksQuerySchema.safeParse({ q: "\u064B" }).success).toBe(false);
   });
 
   it("rejects an invalid page size", () => {
@@ -263,6 +273,12 @@ describe("listTasksQuerySchema", () => {
       false,
     );
     expect(listTasksQuerySchema.safeParse({ page: "0" }).success).toBe(false);
+  });
+
+  it("rejects unknown task-list query fields", () => {
+    expect(
+      listTasksQuerySchema.safeParse({ unexpected: "true" }).success,
+    ).toBe(false);
   });
 });
 

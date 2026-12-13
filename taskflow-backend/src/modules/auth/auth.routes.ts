@@ -2,7 +2,7 @@ import { Router } from "express";
 
 import { createAuthRateLimit } from "../../middleware/auth-rate-limit";
 import { requireAuth } from "../../middleware/require-auth";
-import { login, logout, refresh, register } from "./auth.controller";
+import { currentUser, login, logout, refresh, register } from "./auth.controller";
 
 export const authRouter = Router();
 
@@ -13,6 +13,7 @@ const loginRateLimit = createAuthRateLimit();
 const refreshRateLimit = createAuthRateLimit();
 const logoutRateLimit = createAuthRateLimit();
 
+authRouter.get("/me", requireAuth, currentUser);
 authRouter.post("/register", registerRateLimit, register);
 authRouter.post("/login", loginRateLimit, login);
 authRouter.post("/refresh", refreshRateLimit, refresh);

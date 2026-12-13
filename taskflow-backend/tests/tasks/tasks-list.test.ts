@@ -156,6 +156,81 @@ describe("GET /api/v1/tasks", () => {
     expect(response.body.items).toEqual([]);
   });
 
+  it("intersects compatible search, status, priority, category, and date filters", async () => {
+    const user = await createTestUser({ email: "owner@example.com" });
+    const ownedCategory = await createTestCategory({
+      userId: user.id,
+      name: "Work",
+    });
+    const otherCategory = await createTestCategory({
+      userId: user.id,
+      name: "Personal",
+    });
+
+    const matching = await createTestTask({
+      userId: user.id,
+      title: "Release report",
+      status: "TODO",
+      priority: "HIGH",
+      dueDate: "2026-12-15",
+      categoryIds: [ownedCategory.id],
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Release completed",
+      status: "DONE",
+      priority: "HIGH",
+      dueDate: "2026-12-15",
+      categoryIds: [ownedCategory.id],
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Release low priority",
+      status: "TODO",
+      priority: "LOW",
+      dueDate: "2026-12-15",
+      categoryIds: [ownedCategory.id],
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Release other category",
+      status: "TODO",
+      priority: "HIGH",
+      dueDate: "2026-12-15",
+      categoryIds: [otherCategory.id],
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Release outside range",
+      status: "TODO",
+      priority: "HIGH",
+      dueDate: "2026-12-21",
+      categoryIds: [ownedCategory.id],
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Deploy report",
+      status: "TODO",
+      priority: "HIGH",
+      dueDate: "2026-12-15",
+      categoryIds: [ownedCategory.id],
+    });
+
+    const response = await getTasks(user.id, {
+      q: "release",
+      status: "TODO",
+      priority: "HIGH",
+      categoryId: ownedCategory.id,
+      dueFrom: "2026-12-10",
+      dueTo: "2026-12-20",
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body.items.map((item: { id: string }) => item.id)).toEqual([
+      matching.id,
+    ]);
+  });
+
   it("filters by status, priority, and category", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({
@@ -243,21 +318,19 @@ describe("GET /api/v1/tasks", () => {
       ).body.items.map((item: { id: string }) => item.id),
     ).toEqual([first.id, second.id]);
 
-    const intersection = await getTasks(user.id, {
+    const exactWithLowerBound = await getTasks(user.id, {
       dueDate: "2026-12-11",
       dueFrom: "2026-12-10",
+    });
+    const exactWithUpperBound = await getTasks(user.id, {
+      dueDate: "2026-12-11",
       dueTo: "2026-12-11",
     });
-    expect(intersection.body.items.map((item: { id: string }) => item.id)).toEqual([
-      second.id,
-    ]);
 
-    const emptyIntersection = await getTasks(user.id, {
-      dueDate: "2026-12-20",
-      dueFrom: "2026-12-10",
-      dueTo: "2026-12-11",
-    });
-    expect(emptyIntersection.body.items).toEqual([]);
+    expect(exactWithLowerBound.status).toBe(400);
+    expect(exactWithLowerBound.body.error.code).toBe("VALIDATION_ERROR");
+    expect(exactWithUpperBound.status).toBe(400);
+    expect(exactWithUpperBound.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("uses the user timezone for today and overdue and excludes DONE", async () => {
@@ -276,6 +349,12 @@ describe("GET /api/v1/tasks", () => {
     const dueToday = await createTestTask({
       userId: user.id,
       title: "Today",
+      dueDate: today,
+    });
+    await createTestTask({
+      userId: user.id,
+      title: "Done today",
+      status: "DONE",
       dueDate: today,
     });
     await createTestTask({
@@ -302,13 +381,12 @@ describe("GET /api/v1/tasks", () => {
       ),
     ).toEqual([dueToday.id]);
 
-    const impossible = await getTasks(user.id, {
+    const contradictory = await getTasks(user.id, {
       today: "true",
       overdue: "true",
     });
-    expect(impossible.status).toBe(200);
-    expect(impossible.body.items).toEqual([]);
-    expect(impossible.body.total).toBe(0);
+    expect(contradictory.status).toBe(400);
+    expect(contradictory.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("search matches canonical Persian variants across title and description", async () => {
@@ -332,7 +410,7 @@ describe("GET /api/v1/tasks", () => {
     );
   });
 
-  it("treats LIKE wildcards literally", async () => {
+  it("treats SQL LIKE metacharacters and the escape character literally", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const percent = await createTestTask({
       userId: user.id,
@@ -344,9 +422,15 @@ describe("GET /api/v1/tasks", () => {
       title: "a_b",
     });
     await createTestTask({ userId: user.id, title: "axb" });
+    const backslash = await createTestTask({
+      userId: user.id,
+      title: "path\\to\\file",
+    });
+    await createTestTask({ userId: user.id, title: "path/to/file" });
 
     const percentResponse = await getTasks(user.id, { q: "%" });
     const underscoreResponse = await getTasks(user.id, { q: "_" });
+    const backslashResponse = await getTasks(user.id, { q: "\\" });
 
     expect(percentResponse.body.items.map((item: { id: string }) => item.id)).toEqual([
       percent.id,
@@ -354,17 +438,24 @@ describe("GET /api/v1/tasks", () => {
     expect(
       underscoreResponse.body.items.map((item: { id: string }) => item.id),
     ).toEqual([underscore.id]);
+    expect(
+      backslashResponse.body.items.map((item: { id: string }) => item.id),
+    ).toEqual([backslash.id]);
   });
 
-  it("returns an empty page when a non-empty query canonicalizes to empty", async () => {
+  it("omits whitespace-only search and rejects non-empty canonical-empty search", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
-    await createTestTask({ userId: user.id, title: "Task" });
+    const task = await createTestTask({ userId: user.id, title: "Task" });
 
-    const response = await getTasks(user.id, { q: "\u064B" });
+    const whitespace = await getTasks(user.id, { q: "   " });
+    expect(whitespace.status).toBe(200);
+    expect(whitespace.body.items.map((item: { id: string }) => item.id)).toEqual([
+      task.id,
+    ]);
 
-    expect(response.status).toBe(200);
-    expect(response.body.total).toBe(0);
-    expect(response.body.items).toEqual([]);
+    const canonicalEmpty = await getTasks(user.id, { q: "\u064B" });
+    expect(canonicalEmpty.status).toBe(400);
+    expect(canonicalEmpty.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("supports ascending and descending directions for each existing sort field", async () => {

@@ -3,18 +3,18 @@
 | Field | Value |
 |---|---|
 | Feature | `03-tasks` |
-| Status | **Implemented provisionally; contract recommendations await Product Owner approval** |
+| Status | **Implemented; OQ-TASK-02–07 and -15/-16 reconciled to Product Owner decisions; remaining choices are provisional or out of scope** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Dependencies | [`01-authentication`](../01-authentication/technical-design.md), [`02-categories`](../02-categories/technical-design.md) |
-| Implementation status | Backend and frontend source plus tests exist; Feature 03 remains provisional. The frontend now has category/date-range filters and account-timezone overdue presentation when timezone data is available. Test, build, and migration results are recorded in §7 and the system architecture; test-file existence is not a pass result. |
-| Last reconciled | 2026-12-12 |
+| Implementation status | Backend and frontend source plus tests exist. Product Owner decisions `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` were received on 2026-12-13; category response ordering (`OQ-TASK-15`) is covered by `-07`; `OQ-TASK-04` date semantics were approved on 2026-12-12. The Tasks screen keeps search visible and moves advanced filters/sort into a scrollable Apply/Reset sheet with an applied-count indicator. Cold-start account identity/timezone hydration reuses the authenticated `GET /auth/me` endpoint. Current validation evidence and environment limits are recorded in §7; test-file existence is not a pass result. |
+| Last reconciled | 2026-12-13 |
 
 > **Authority.** The main specification and the Tasks Feature Specification define product behavior. This document defines implementation only. If this design and an approved specification conflict, the specification wins and this design must be corrected. No product behavior is invented here.
 
-> **Provisional decisions.** `OQ-TASK-02`–`07`, `11`, and `15` were applied provisionally to unblock delivery. They are logged in `product-decisions.md` §7.2 and marked **PROVISIONAL — NOT PRODUCT OWNER APPROVED**. Code and tests follow them consistently.
+> **Decision status.** `OQ-TASK-04` date semantics were approved on 2026-12-12. `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` were approved on 2026-12-13; `OQ-TASK-15` response ordering is covered by the `OQ-TASK-07` approval. These decisions are recorded in `product-decisions.md` §7 and reconciled below. Other implementation choices remain **PROVISIONAL — NOT PRODUCT OWNER APPROVED** unless noted otherwise. `OQ-TASK-14` is out of scope: task creation/restoration have no active-task quota and task mutation routes have no task-specific rate limiter.
 
 > **Repository boundary.** `taskflow-frontend`, `taskflow-backend`, and `taskflow-docs` are directories in one Git repository. Backend and frontend remain separate npm/TypeScript projects with independent manifests and lockfiles, no shared runtime package, and no cross-project source imports. HTTP JSON is the only runtime integration boundary.
 
@@ -49,8 +49,8 @@ Tasks adds the core user-owned work item and the first use of `task_categories`.
 - Full loading/empty/no-results/error/retry/refreshing/success states.
 - Abort controllers and request-id guards drop stale responses; submit guards prevent duplicates.
 - Persian-first RTL, English LTR, Jalali due-date display, accessible labels/roles/states.
-- The task-list filter panel includes category, exact Gregorian due date, and date-range inputs; valid selections serialize to the existing task-list query contract.
-- The row overdue label uses the account timezone when present and is suppressed when timezone data is unavailable; no profile endpoint is added for cold restoration.
+- Search stays visible above an accessible, scrollable bottom-sheet filter panel. Status, priority, category, exact Gregorian due date/range, today/overdue, and all existing sort modes use draft state with Apply/Reset; an active count indicates applied search/filter/sort state.
+- The row overdue label uses the account timezone restored from the authenticated `UserDto`; it is suppressed when timezone data is unavailable. Cold-start profile hydration uses the minimal `GET /api/v1/auth/me` endpoint from Feature 01, with no new task or database contract.
 - Reuses `requestWithAuth`, `ApiError`, `FormField`, `SubmitButton`, `FormError`, `ConfirmDialog`, i18n, and theme tokens.
 
 ---
@@ -73,7 +73,7 @@ Tasks adds the core user-owned work item and the first use of `task_categories`.
 
 ### 1.2 Out of scope
 
-Dashboard endpoints, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, rate limiting, category/auth redesign, new dependencies, shared packages, and physical-device verification claims.
+Dashboard endpoints, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, active-task quotas, and task-specific mutation rate limiting; also category/auth redesign, new dependencies, shared packages, and physical-device verification claims.
 
 ### 1.3 Responsibilities
 
@@ -384,14 +384,15 @@ Business functions throw `HttpError` directly (existing pattern) with generic me
 `tasks.schemas.ts`:
 
 - `taskIdParamsSchema`: UUID.
-- `titleSchema`: raw forbidden-control check → trim → 1–200 code points → canonical visible character.
-- `descriptionSchema`: optional/nullable; trim; ≤5,000; line breaks allowed; controls/bidi overrides rejected; empty → null.
+- `titleSchema`: raw forbidden-control check → trim → 1–120 code points → canonical visible character (approved length limit, `OQ-TASK-06`).
+- `descriptionSchema`: optional/nullable; trim; ≤2,000 code points; line breaks allowed; controls/bidi overrides rejected; empty → null (approved length limit, `OQ-TASK-06`).
 - `dueDateSchema`: strict `YYYY-MM-DD` regex + real calendar round-trip; returns the original string.
 - `categoryIdsSchema`: array of UUIDs, max 100; duplicates removed by `Set`.
 - `statusSchema`, `prioritySchema`: enums.
-- `createTaskSchema`: title required; optional description/status/priority/dueDate/categoryIds. Unknown keys stripped.
-- `updateTaskSchema`: all writable fields optional; refine at least one present; `completedAt`, `userId`, `deletedAt`, timestamps absent.
-- `listTasksQuerySchema`: status/priority/categoryId/dueDate/dueFrom/dueTo/today/overdue/q/sort/page/pageSize with cross-field refinements.
+- `createTaskSchema`: title required; optional description/status/priority/dueDate/categoryIds; `.strict()` rejects unknown keys.
+- `updateTaskSchema`: all writable fields optional; refine at least one present; `.strict()` rejects unknown keys; `completedAt`, `userId`, `deletedAt`, and timestamps are absent.
+- `listTasksQuerySchema`: status/priority/categoryId/dueDate/dueFrom/dueTo/today/overdue/q/sort/page/pageSize with cross-field refinements; `.strict()` rejects unknown query keys.
+- `trashTasksQuerySchema` and task-id params are strict as well. Unknown task input fields produce `400 VALIDATION_ERROR` per approved `OQ-TASK-16`.
 - `trashTasksQuerySchema`: page/pageSize.
 
 Boolean query parsing uses literal `"true"`/`"false"` (not `z.coerce.boolean`, which would treat `"false"` as true).
@@ -409,7 +410,7 @@ Controller parses query and calls `listTasks(userId, query)`. Service:
 5. Run `findMany` with `skip = (page - 1) * pageSize`, `take = pageSize` and a matching `count`.
 6. Map rows to `TaskDto` with embedded categories.
 
-Search: canonicalize `q`; empty trimmed input → no filter; canonical-empty → `id: { in: [] }` (empty page). Match `searchKey: { contains: escapeLike(canonical), mode: "insensitive" }`; the key is already lowercase, and `%`/`_` are escaped.
+Search: the query schema trims `q`; whitespace-only input becomes an empty query and adds no filter. Non-empty input that canonicalizes to empty is rejected by schema validation with `400 VALIDATION_ERROR` (approved `OQ-TASK-05`). The service retains a defensive empty-predicate guard if called without route validation. Other input is canonicalized and matched as a literal substring in `searchKey`; `%`, `_`, and `\\` are escaped.
 
 Date filters use `new Date(`${value}T00:00:00.000Z`)` for Prisma `@db.Date` comparisons. No timezone conversion occurs for stored values.
 
@@ -499,7 +500,7 @@ Every function takes `userId`; no repository function exposes an unscoped task q
 ### 3.9 Security boundaries
 
 - `requireAuth` is the only source of `userId`.
-- Zod schemas omit `userId`, `completedAt`, `deletedAt`, `createdAt`, `updatedAt`, and `searchKey`.
+- Zod schemas omit `userId`, `completedAt`, `deletedAt`, `createdAt`, `updatedAt`, and `searchKey`; `.strict()` rejects unknown body/query keys with `400 VALIDATION_ERROR`.
 - Every Prisma `where` includes `userId`.
 - Category IDs are validated by an owned query before assignment.
 - Composite FKs backstop application validation.
@@ -596,15 +597,15 @@ Query construction uses `URLSearchParams`; undefined values are omitted. Types m
 - Status chips: All, To do, In progress, Done.
 - Priority chips: Any, Low, Medium, High, Urgent.
 - Toggles: Today, Overdue (mutually exclusive in the UI).
-- Sort cycles through default → due date → priority → newest; displayed as an accessible button.
+- Sort cycles through default → due date ascending/descending → created ascending/descending → updated ascending/descending → title ascending/descending; displayed as an accessible button. The UI's default state omits the `sort` query parameter; API tokens are only `dueDate`, `createdAt`, `updatedAt`, or `title` with optional `-`.
 - `FlatList` with `onEndReached`, footer spinner, and a next-page retry.
 - `RefreshControl` for pull-to-refresh.
 - Row shows title, status badge, priority label, Jalali due date (with overdue emphasis), and up to two category chips. Status uses text, not color alone.
 
 ### 4.6 Create/edit form
 
-- Title uses `FormField` with 1–200 counter and field error.
-- Description uses a multiline input with 5,000 limit and helper.
+- Title uses `FormField` with a 120-code-point counter and field error.
+- Description uses a multiline input with a 2,000-code-point limit and helper.
 - Status and priority use accessible segmented `Pressable` groups (`radiogroup`/`radio`).
 - Due date uses a `TextInput` with `YYYY-MM-DD` placeholder, an inline Jalali preview, and a clear control. Invalid input shows a field error before submit.
 - Categories use an accessible multi-select of owned categories with checkmark state, loading/error/retry from `useCategoryOptions`.
@@ -687,12 +688,12 @@ Each slice followed RED → GREEN → REFACTOR. Tests were written against inten
 ### Slice 1 — Date and schema units (RED → GREEN)
 
 - `tests/unit/task-dates.test.ts`: valid/invalid date-only values, leap years, UTC round-trip, timezone today.
-- `tests/unit/tasks-schemas.test.ts`: title/description limits, control characters, due-date rejection, categoryIds dedupe/max, list cross-field rules, unknown-field stripping, no `completedAt` write.
+- `tests/unit/tasks-schemas.test.ts`: approved title/description limits, control characters, due-date rejection, categoryIds dedupe/max, list cross-field rules, strict unknown-field rejection, and no `completedAt` write.
 - Implement `task-dates.ts` and `tasks.schemas.ts` until green.
 
 ### Slice 2 — Create and category assignment
 
-- `tests/tasks/tasks-create.test.ts`: auth, defaults, DONE completion, invalid title, unknown field ignored, category round-trip, foreign category 404, atomic rollback, cross-user isolation.
+- `tests/tasks/tasks-create.test.ts`: auth, defaults, DONE completion, invalid title, strict unknown-field rejection, category round-trip, foreign category 404, atomic rollback, cross-user isolation, and no active-task quota on create/restore.
 - Implement repository/service/controller/routes and migration.
 - Refactor mapping and error helpers.
 
@@ -757,7 +758,7 @@ Each slice followed RED → GREEN → REFACTOR. Tests were written against inten
 ### 6.2 Backend unit tests
 
 - `task-dates`: invalid calendar dates, leap year, DATE-only round-trip, timezone today.
-- `tasks-schemas`: title/description, due date, categoryIds, list query refinements, update emptiness, unknown-field stripping, `completedAt` exclusion.
+- `tasks-schemas`: approved title/description limits, due date, categoryIds dedupe/max, list query refinements including canonical-empty search rejection, update emptiness, strict unknown-field rejection, and `completedAt` exclusion.
 
 ### 6.3 Database/API tests
 
@@ -787,7 +788,7 @@ Each slice followed RED → GREEN → REFACTOR. Tests were written against inten
 
 ### 6.6 Security-specific acceptance criteria
 
-- No endpoint accepts `userId` or `completedAt`.
+- No endpoint accepts `userId` or `completedAt`; strict task body/query schemas reject all unknown fields with `400 VALIDATION_ERROR`.
 - All ownership failures are `404`.
 - Category IDs are validated against the owner before use.
 - Composite FKs are exercised by a direct DB test.
@@ -894,21 +895,72 @@ mission. No database operation was performed during the 2026-12-12 reconciliatio
 - Full backend `npm run typecheck` remains blocked before `tsc`: Prisma generation could not fetch the schema-engine checksum over TLS from `binaries.prisma.sh`. Direct full `tsc --noEmit` also reports absent ignored generated Prisma-client types and dependent implicit-`any` diagnostics in application and Prisma-backed test files. Do not claim full backend typecheck/build passed.
 - No database connection, migration, schema/API/business-logic change, native/device build or mockup comparison occurred. The referenced mockup image was unavailable; palette values remain provisional until it can be reviewed.
 
+### 7.2.3 Profile, filter-panel, and navigation improvements (2026-12-12)
+
+- Frontend Jest: **34 suites / 221 tests passed**. Frontend typecheck and lint passed; Expo web export passed.
+- Bottom-navigation focused suite: **12 tests passed**, including WCAG AA inactive-label contrast, light/dark selected styling, RTL/LTR, cross-tab routing, and repeated selected-tab no-op. This does not replace the required native-device check of scroll/form retention or flicker.
+- Backend lint passed. `npm run test:unit -- tests/unit`: **24 files / 212 tests passed**, including the current-user route seam, filter-schema semantics, and task service date-filter tests. Full `npm run test:unit`: **25 files / 239 tests passed, one suite failed** because `tests/health.test.ts` cannot import the missing generated Prisma client.
+- A database-backed `GET /api/v1/auth/me` integration case and public task-list filter integration assertions were added but not run; Docker/PostgreSQL is unavailable in this environment.
+- Backend typecheck could not start because Prisma client generation failed while fetching the schema-engine checksum from `binaries.prisma.sh` over TLS. The environment also runs Node 22.22.3 while both packages require Node >=24. No backend build, migration, or database integration result is claimed.
+
+### 7.2.4 Expanded navigation, profile, filter, and contract audit (2026-12-12)
+
+- All runnable frontend checks used Node **24.24.0** via the npm-provided Node executable. Jest passed **35 suites / 223 tests**; frontend lint, typecheck, and Expo web export passed. The focused navigation/profile/filter set passed **7 suites / 59 tests**.
+- The navigation suite now includes Expo Router's real testing-library navigator (not the centralized `expo-router` mock). It switches between actual tab-navigator routes and checks the prior route instance, task draft, modeled scroll position, and selected-tab no-op. This is route-level automated evidence only; it does not prove physical-device scroll restoration or visual flicker.
+- Filter-sheet drafts now survive backdrop/X/Back dismissal and reopening; keyboard dismissal is shared across close paths. Reset explicitly clears draft and applied values. The focused disclosure/list interaction tests pass.
+- The app shell now uses Expo Router `Tabs` with nested task/category stacks; tab actions focus the existing tab rather than pushing duplicate root screens. No route paths changed.
+- Backend lint passed and full `npm run test:unit` passed **26 files / 243 tests** under Node **24.24.0**. `tests/health.test.ts` now isolates unrelated feature routers while retaining all four health/not-found assertions, so that health suite no longer depends on generated Prisma client files.
+- New public task-list integration assertions cover AND-combinations of search/status/priority/category/date and a literal backslash search. The existing task-create integration assertion was updated to enforce the main-spec out-of-scope rule against a per-user active-task cap; task mutation routes no longer mount a per-user rate limiter. These PostgreSQL-backed assertions were **not run**.
+- Prisma generation, validation, and backend typecheck remain blocked before `tsc` because the Prisma 7.10.1 schema-engine checksum/binary request to `binaries.prisma.sh` fails TLS (`Client network socket disconnected before secure TLS connection was established`). Node 24 did not resolve the host restriction. The generated client is still absent; no backend build is claimed.
+- No PostgreSQL connection, Docker, safe `TEST_DATABASE_URL`, or `DATABASE_URL` was available for integration/migration/schema-drift checks. A syntactically valid local-only `DATABASE_URL` was supplied only to Prisma validation/typecheck to reach Prisma's engine-download step; no connection or database operation was made. No migration ran.
+- No Android/iOS native build or physical-device check was available. No migration or dependency was added; no Feature 04 source was changed and no Feature 05 was created.
+
+### 7.2.5 Product Owner decision reconciliation and validation (2026-12-13)
+
+- Backend checks under Node **24.24.0**: `npm run lint` passed; `npm run test:unit` passed **26 files / 245 tests**. The updated schema unit test confirms a non-empty search query that canonicalizes to empty is rejected.
+- Frontend checks under Node **24.24.0**: Jest passed **35 suites / 224 tests**; `npm run lint`, `npm run typecheck`, and the Expo web export passed. The task-list test exercises the retryable UI state for the approved `400 VALIDATION_ERROR` search response.
+- This is unit/component evidence only. PostgreSQL-backed create/restore quota and combined-filter/search integration tests remain unrun; no database connection or migration was performed. Do not treat test-file presence as integration verification.
+- Prisma schema validation and backend typecheck/build remain unverified: the generated Prisma client is absent, and engine download requests to `binaries.prisma.sh` previously failed with a TLS disconnect. No backend build is claimed.
+- No native Android/iOS build or physical-device verification was performed. Automated route tests do not establish native scroll-offset, form-retention, safe-area, or flicker behavior.
+- The OQ-TASK decisions in §7.5 were reconciled into the feature specification and decision log. No dependency or migration was added.
+
 ### 7.3 Known limits / follow-ups
 
-- Product Owner approval is pending for all `OQ-TASK-*` provisional choices.
-- Physical Android/iOS device verification was not performed; automated tests and web export are the evidence.
+- `OQ-TASK-04` date semantics were approved on 2026-12-12. `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` were approved on 2026-12-13; category response ordering (`OQ-TASK-15`) is covered by `-07`. Other choices remain provisional as documented, while `OQ-TASK-14` is out of scope.
+- Physical Android/iOS device verification was not performed. The Expo Router testing-library test verifies the existing tab route retains its form draft and modeled scroll state and that selecting the active tab does not remount it, but actual native scroll offsets, form retention, safe-area behavior, and flicker still require device testing.
 - `pg_trgm` must be available in deployment images.
 - Page-based pagination may need revisiting at scale.
 - Jalali input is a Gregorian ISO text field with Jalali preview, not a full Jalali picker.
 - Backend completion timestamps are server-managed on task status transitions and constrained by the database. The frontend has no quick completion toggle; this is tied to still-open `OQ-TASK-10` and is not treated as a missing approved requirement. No separate `completedAt` display is defined while `OQ-TASK-12` remains open.
-- The task UI now exposes category, exact due-date, and due-date range controls in an expandable filter panel, validates date-only input, and sends the corresponding `categoryId`, `dueDate`, `dueFrom`, and `dueTo` query fields. Frontend UI/API tests cover this wiring; PostgreSQL filter semantics remain unverified because no safe test database was available.
-- `TaskRow` compares due dates against the account timezone when that value is present; missing/invalid timezone suppresses the overdue label. Cold token restoration does not restore profile data, so an account timezone may be unavailable after restart. No profile endpoint is approved.
-- The frontend now consumes active light/dark semantic theme tokens across auth, home, category, task, Trash, dialog, and app-shell surfaces. The full current frontend test/lint/typecheck/export evidence is recorded in `docs/design-system.md` and the architecture validation table; physical device and source-mockup review are still outstanding.
+- The filter UI keeps search visible and places status, priority, category, date, today/overdue, and sorting controls in a scrollable bottom sheet. Drafts apply only via Apply; dismissing preserves an unapplied draft for reopening; Reset clears the draft, applied filters, and search; the active count reflects applied search/filter/sort state. Frontend interaction tests and backend schema/date-filter unit tests pass, but database-backed filter semantics remain unverified.
+- Cold token restoration now refreshes tokens and fetches the authenticated `UserDto` from `GET /api/v1/auth/me`. The endpoint adds no database fields or token changes. A transient profile network error keeps the session but leaves identity unavailable until the next cold-start retry; UI uses no fake name and hides name-derived initials for empty names.
+- The frontend now consumes active light/dark semantic theme tokens across auth, home, category, task, Trash, dialog, and app-shell surfaces. Source-mockup review remains outstanding.
 
 ### 7.4 Out-of-scope items (do not implement here)
 
-Dashboard, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, rate limiting, category/auth redesign, new dependencies, commits.
+Dashboard, permanent delete, recurring tasks, reminders, attachments, subtasks, sharing, bulk actions, offline queues, task quotas, task-specific mutation rate limiting, category/auth redesign, new dependencies, commits.
+
+### 7.5 Search/filter and Product Owner contract reconciliation
+
+The following Product Owner decisions are recorded in `product-decisions.md` §7 and now define the Feature 03 contract:
+
+- **`OQ-TASK-02` (2026-12-13):** List and Trash responses use `{ items, page, pageSize, total }`; defaults are page 1/pageSize 20, maximum pageSize 100. Current statuses are retained: create `201`; task/Trash GET, PATCH, and restore `200`; DELETE `204`. Empty PATCH returns `400 VALIDATION_ERROR`; no-op PATCH returns the current resource without changing `updatedAt`.
+- **`OQ-TASK-03` (2026-12-13):** Supported sort tokens are `dueDate`, `createdAt`, `updatedAt`, and `title`, with optional `-`. Omitted `sort` uses the approved default order; explicit `default` and priority tokens are rejected. Descending due-date keeps nulls last, and `id DESC` remains the deterministic tie-breaker. The filter UI's default state omits the API sort parameter.
+- **`OQ-TASK-04` (2026-12-12):** Compatible filters combine with AND; exact `dueDate` cannot combine with `dueFrom`/`dueTo`; range bounds are inclusive and ordered; `today` and `overdue` are mutually exclusive, use the stored IANA timezone, and exclude `DONE`. Invalid combinations return `400 VALIDATION_ERROR`.
+- **`OQ-TASK-05` (2026-12-13):** Whitespace-only search means no filter. Non-empty input that canonicalizes to empty returns `400 VALIDATION_ERROR`. Other search input is a literal canonical substring over title and description; `%`/`_` are literal and the existing `pg_trgm` GIN index is retained.
+- **`OQ-TASK-06` (2026-12-13):** Keep the existing title maximum of 120 code points and description maximum of 2,000 code points. The existing trim, empty-description, Unicode, and control validation remains unchanged.
+- **`OQ-TASK-07` (2026-12-13):** Deduplicate category UUIDs before enforcing the maximum of 100 unique IDs; validate same-owner IDs; replace assignments atomically; missing/foreign IDs return `404`; response category order is name ASC then ID ASC. This also covers `OQ-TASK-15`.
+- **`OQ-TASK-16` (2026-12-13):** Task create/update bodies and list/Trash query schemas are strict; unknown fields return `400 VALIDATION_ERROR` rather than being stripped or ignored.
+- **`OQ-TASK-14` scope:** Task creation/restoration have no active-task quota, and task mutation routes have no task-specific rate limiter. The standalone limiter helper is not mounted; broader abuse controls remain project-wide and outside Feature 03.
+
+**Implementation and verification facts:**
+
+- Migration `20261210090000_tasks` maintains `search_key` from canonicalized title + description and creates the trigram GIN index. The service uses the application canonicalizer and escapes `\\`, `%`, and `_` for literal substring matching.
+- Schema unit tests cover the approved canonical-empty search error, whitespace query normalization, strict unknown-field rejection, category-ID deduplication/max, sort tokens, and date-query refinements. Backend lint/unit and full frontend validation evidence is recorded in §7.2.5.
+- Database/API integration tests cover combined AND filters, Persian/wildcard/backslash search literals, whitespace-only and canonical-empty queries, and create/restore beyond 10,000 active tasks. These tests have not run because PostgreSQL/test-database access is unavailable; their presence is not verification.
+- No physical Android/iOS device verification is claimed. Automated frontend route/navigation tests do not establish native scroll or form-state retention.
+
+Product decisions for `OQ-TASK-01`, `-08` through `-13` remain open or deferred as listed in `product-decisions.md`. `OQ-TASK-14` is out of scope.
 
 ---
 

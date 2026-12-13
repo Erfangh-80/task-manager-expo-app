@@ -3,8 +3,6 @@ import type { Prisma } from "../../generated/prisma/client";
 import { TASK_CATEGORIES_INCLUDE, type TaskWithCategories } from "./tasks.mappers";
 import type { TaskPriorityValue, TaskStatusValue } from "./tasks.types";
 
-export const MAX_ACTIVE_TASKS_PER_USER = 10_000;
-
 export type TaskCategoryValidation = { ok: true } | { ok: false };
 
 export type CreateTaskRecordInput = {
@@ -20,8 +18,7 @@ export type CreateTaskRecordInput = {
 
 export type CreateTaskRecordResult =
   | { status: "ok"; task: TaskWithCategories }
-  | { status: "category_not_found" }
-  | { status: "limit_reached" };
+  | { status: "category_not_found" };
 
 export type UpdateTaskRecordInput = {
   userId: string;
@@ -33,17 +30,7 @@ export type UpdateTaskRecordInput = {
 export type RestoreTaskRecordResult =
   | "restored"
   | "already_active"
-  | "not_found"
-  | "limit_reached";
-
-async function lockUserForTaskMutation(
-  tx: Prisma.TransactionClient,
-  userId: string,
-): Promise<void> {
-  await tx.$queryRaw`
-    SELECT "id" FROM "users" WHERE "id" = ${userId}::uuid FOR UPDATE
-  `;
-}
+  | "not_found";
 
 async function validateOwnedCategories(
   tx: Prisma.TransactionClient,
@@ -116,16 +103,6 @@ export async function createTaskWithCategories(
   input: CreateTaskRecordInput,
 ): Promise<CreateTaskRecordResult> {
   return prisma.$transaction(async (tx) => {
-    await lockUserForTaskMutation(tx, input.userId);
-
-    const activeTaskCount = await tx.task.count({
-      where: { userId: input.userId, deletedAt: null },
-    });
-
-    if (activeTaskCount >= MAX_ACTIVE_TASKS_PER_USER) {
-      return { status: "limit_reached" as const };
-    }
-
     const categories = await validateOwnedCategories(
       tx,
       input.userId,
@@ -244,8 +221,6 @@ export async function restoreTask(
   now: Date,
 ): Promise<RestoreTaskRecordResult> {
   return prisma.$transaction(async (tx) => {
-    await lockUserForTaskMutation(tx, userId);
-
     const current = await tx.task.findFirst({
       where: { id: taskId, userId },
       select: { deletedAt: true },
@@ -257,14 +232,6 @@ export async function restoreTask(
 
     if (current.deletedAt === null) {
       return "already_active" as const;
-    }
-
-    const activeTaskCount = await tx.task.count({
-      where: { userId, deletedAt: null },
-    });
-
-    if (activeTaskCount >= MAX_ACTIVE_TASKS_PER_USER) {
-      return "limit_reached" as const;
     }
 
     const result = await tx.task.updateMany({

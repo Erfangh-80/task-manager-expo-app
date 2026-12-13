@@ -103,7 +103,7 @@ export const lightColors: ColorTokens = {
   shadowColor: "#2E1A6B",
   tabBar: "#FFFFFF",
   tabBarBorder: "#ECE7F8",
-  tabBarInactive: "#918BB0",
+  tabBarInactive: "#746D8B",
 };
 
 export const darkColors: ColorTokens = {

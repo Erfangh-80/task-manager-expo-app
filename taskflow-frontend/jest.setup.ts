@@ -30,6 +30,7 @@ jest.mock("react-native-safe-area-context", () => {
 const mockRouter = {
   replace: jest.fn(),
   push: jest.fn(),
+  navigate: jest.fn(),
   back: jest.fn(),
 };
 
@@ -64,6 +65,7 @@ beforeEach(() => {
   mockSearchParams = {};
   mockRouter.replace.mockClear();
   mockRouter.push.mockClear();
+  mockRouter.navigate.mockClear();
   mockRouter.back.mockClear();
 });
 

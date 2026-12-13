@@ -63,6 +63,7 @@ export function MoreScreen() {
   const { t, locale, setLocale, isRtl } = useI18n();
   const { mode, setMode } = useTheme();
   const { logout, state } = useAuth();
+  const displayName = state.user?.displayName?.trim() ?? "";
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(createStyles);
 
@@ -171,6 +172,14 @@ export function MoreScreen() {
           title={t("more.account.title")}
           description={state.user?.email ?? ""}
         >
+          {displayName ? (
+            <Text
+              testID="more-account-display-name"
+              style={[styles.accountName, textDirectionStyle(isRtl)]}
+            >
+              {displayName}
+            </Text>
+          ) : null}
           <SubmitButton
             label={t("more.logout")}
             onPress={() => void logout()}
@@ -226,6 +235,11 @@ function createStyles(colors: ColorTokens) {
     sectionDescription: {
       ...typography.bodySmall,
       color: colors.foregroundMuted,
+    },
+    accountName: {
+      ...typography.body,
+      fontWeight: "700",
+      color: colors.foreground,
     },
     options: {
       flexWrap: "wrap",

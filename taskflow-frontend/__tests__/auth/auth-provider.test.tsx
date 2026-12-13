@@ -24,6 +24,16 @@ const refreshMock = authApi.refresh as jest.Mock;
 const logoutMock = authApi.logout as jest.Mock;
 const apiRequestMock = apiRequest as jest.Mock;
 
+const restoredUser = {
+  id: "user-1",
+  email: "noor@example.com",
+  displayName: "Noor Example",
+  timezone: "Europe/Amsterdam",
+  isActive: true,
+  createdAt: "2026-12-01T10:00:00.000Z",
+  updatedAt: "2026-12-01T10:00:00.000Z",
+};
+
 function wrapper({ children }: PropsWithChildren) {
   return <AuthProvider>{children}</AuthProvider>;
 }
@@ -44,6 +54,7 @@ beforeEach(async () => {
   apiRequestMock.mockReset();
   refreshMock.mockResolvedValue({ accessToken: "access-1", refreshToken: "refresh-1" });
   logoutMock.mockResolvedValue(undefined);
+  apiRequestMock.mockResolvedValue({ user: restoredUser });
   await tokenStorage.clear();
 });
 
@@ -60,9 +71,15 @@ describe("AuthProvider", () => {
 
     const { result } = await renderHook(() => useAuth(), { wrapper });
 
-    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(result.current.state.user?.displayName).toBe("Noor Example"),
+    );
+    expect(result.current.state.status).toBe("authenticated");
     expect(refreshMock).toHaveBeenCalledWith("stored-token");
     expect(result.current.state.accessToken).toBe("access-1");
+    expect(apiRequestMock).toHaveBeenCalledWith("/api/v1/auth/me", {
+      accessToken: "access-1",
+    });
     await expect(tokenStorage.getRefreshToken()).resolves.toBe("refresh-1");
   });
 
@@ -82,7 +99,9 @@ describe("AuthProvider", () => {
   it("performs only one refresh for concurrent callers", async () => {
     await tokenStorage.setRefreshToken("stored-token");
     const { result } = await renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(result.current.state.user?.displayName).toBe("Noor Example"),
+    );
 
     refreshMock.mockClear();
     const pending = deferred<{ accessToken: string; refreshToken: string }>();
@@ -110,10 +129,13 @@ describe("AuthProvider", () => {
     await tokenStorage.setRefreshToken("stored-token");
 
     const { result } = await renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(result.current.state.user?.displayName).toBe("Noor Example"),
+    );
 
     refreshMock.mockClear();
     refreshMock.mockResolvedValue({ accessToken: "access-2", refreshToken: "refresh-2" });
+    apiRequestMock.mockClear();
     apiRequestMock
       .mockRejectedValueOnce(new ApiError(401, "UNAUTHORIZED", "Unauthorized"))
       .mockResolvedValueOnce({ ok: true });
@@ -134,10 +156,13 @@ describe("AuthProvider", () => {
     await tokenStorage.setRefreshToken("stored-token");
 
     const { result } = await renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(result.current.state.user?.displayName).toBe("Noor Example"),
+    );
 
     refreshMock.mockClear();
     refreshMock.mockResolvedValue({ accessToken: "access-2", refreshToken: "refresh-2" });
+    apiRequestMock.mockClear();
     apiRequestMock
       .mockRejectedValueOnce(new ApiError(401, "UNAUTHORIZED", "Unauthorized"))
       .mockRejectedValueOnce(new ApiError(401, "UNAUTHORIZED", "Unauthorized"));
@@ -153,10 +178,39 @@ describe("AuthProvider", () => {
     await expect(tokenStorage.getRefreshToken()).resolves.toBeNull();
   });
 
+  it("does not restore a profile response that completes after logout", async () => {
+    await tokenStorage.setRefreshToken("stored-token");
+    const pending = deferred<{ user: typeof restoredUser }>();
+    apiRequestMock.mockReturnValue(pending.promise);
+
+    const { result } = await renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(apiRequestMock).toHaveBeenCalledWith("/api/v1/auth/me", {
+        accessToken: "access-1",
+      }),
+    );
+
+    await act(async () => {
+      await result.current.logout();
+    });
+    expect(result.current.state.user).toBeNull();
+
+    await act(async () => {
+      pending.resolve({ user: restoredUser });
+      await pending.promise;
+    });
+
+    expect(result.current.state.status).toBe("unauthenticated");
+    expect(result.current.state.user).toBeNull();
+  });
+
   it("discards a refresh result that completes after logout", async () => {
     await tokenStorage.setRefreshToken("stored-token");
     const { result } = await renderHook(() => useAuth(), { wrapper });
-    await waitFor(() => expect(result.current.state.status).toBe("authenticated"));
+    await waitFor(() =>
+      expect(result.current.state.user?.displayName).toBe("Noor Example"),
+    );
 
     refreshMock.mockClear();
     const pending = deferred<{ accessToken: string; refreshToken: string }>();
@@ -172,6 +226,7 @@ describe("AuthProvider", () => {
     });
 
     expect(result.current.state.status).toBe("unauthenticated");
+    expect(result.current.state.user).toBeNull();
 
     await act(async () => {
       pending.resolve({ accessToken: "stale-access", refreshToken: "stale-refresh" });
@@ -180,6 +235,7 @@ describe("AuthProvider", () => {
 
     expect(result.current.state.status).toBe("unauthenticated");
     expect(result.current.state.accessToken).toBeNull();
+    expect(result.current.state.user).toBeNull();
     await expect(tokenStorage.getRefreshToken()).resolves.toBeNull();
   });
 });

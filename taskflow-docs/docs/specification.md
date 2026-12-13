@@ -269,6 +269,7 @@ Rules: a task's normal DELETE is a soft delete to Trash and preserves every cate
 |---|---|---|---|---|
 | POST | `/auth/register` | No | `{ email, password, displayName, timezone? }` | Creates user only; `201 { user }`, no session/tokens (no auto-login). timezone defaults `Asia/Tehran`, IANA-validated. No locale field. Duplicate email (case-insensitive) → `409 EMAIL_TAKEN`. |
 | POST | `/auth/login` | No | `{ email, password, device?: { deviceId?, label?, platform?, appVersion? } }` | Creates session + initial refresh token in one transaction. Returns `{ accessToken, refreshToken, session, user }` (§2.2.1). Invalid credentials or inactive user → `401 INVALID_CREDENTIALS` (identical response). Client stores `refreshToken` in SecureStore. |
+| GET | `/auth/me` | Yes | none | Returns `{ user }` with the same `UserDto` shape as login/registration. Used after cold-start refresh to restore authenticated identity because refresh intentionally returns tokens only; does not create or rotate a session. Missing user → `401 UNAUTHORIZED`. |
 | POST | `/auth/refresh` | No (refresh token in body) | `{ refreshToken }` | Rotates token in locked transaction. Returns `{ accessToken, refreshToken }`. Revoked/expired session (non-reuse) or inactive user → `401 INVALID_REFRESH_TOKEN` (decided OQ-16, OQ-20). On success, client atomically replaces SecureStore refresh token. On 401, client clears local tokens and requires re-auth. |
 | POST | `/auth/logout` | Yes | none | Revokes current session refresh tokens (`LOGOUT`). Client clears SecureStore refresh token and in-memory access token. Access token remains valid until TTL. |
 | POST | `/auth/password/change` | Yes | `{ currentPassword, newPassword }` | Revokes all other sessions; current session remains. Other access tokens valid until TTL. |
@@ -498,7 +499,8 @@ Due date / timezone / Jalali (locked):
 
 - DATE-only; no time. Stored as Postgres DATE; API `YYYY-MM-DD`.
 - Server parses as date-only value; never timezone-shifts via timestamp parsing.
-- Today/overdue computed from user-local date in stored IANA timezone.
+- Today/overdue computed from user-local date in stored IANA timezone and exclude `DONE`.
+- For compatible task-list filters, values intersect with AND; exact `dueDate` cannot be combined with `dueFrom` or `dueTo`, and `today=true` and `overdue=true` are mutually exclusive. Date ranges are inclusive and require `dueFrom <= dueTo`; contradictory combinations return `400 VALIDATION_ERROR` (approved OQ-TASK-04, 2026-12-12).
 - UI displays Jalali; API/storage remain Gregorian.
 
 Trash (locked):
@@ -555,7 +557,7 @@ Invariants:
 
 - Transport: HTTPS only. Login/refresh return `refreshToken` in JSON response body; request refresh via JSON body `{ refreshToken }`. No refresh token in URL query params.
 - Storage: refresh token stored only in Expo SecureStore on device. Never AsyncStorage, never plain files, never logs, never analytics, never included in error reports.
-- Access token: kept in memory (or short-lived secure runtime state) only; not persisted in AsyncStorage. On app restart, use SecureStore refresh token to obtain new access token via `/auth/refresh`.
+- Access token: kept in memory (or short-lived secure runtime state) only; not persisted in AsyncStorage. On app restart, use SecureStore refresh token to obtain a new access token via `/auth/refresh`, then fetch `/auth/me` to restore the current `UserDto` (including `displayName`). Do not persist or synthesize identity data locally.
 - Login: on success, write `refreshToken` to SecureStore; keep access token in memory.
 - Refresh: read refresh token from SecureStore; call `/auth/refresh`; on success, atomically replace SecureStore value with rotated token and update in-memory access token. On `401 INVALID_REFRESH_TOKEN` or `401 SESSION_COMPROMISED`, clear SecureStore refresh token and in-memory auth state; route to login.
 - Logout: call `/auth/logout` with access token when available; regardless of API response except where retry policy applies, clear SecureStore refresh token and in-memory tokens locally.

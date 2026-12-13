@@ -14,6 +14,7 @@ vi.mock("../../src/middleware/require-auth", () => ({
 }));
 
 vi.mock("../../src/modules/auth/auth.controller", () => ({
+  currentUser: (_request: unknown, _response: unknown) => undefined,
   login: (_request: unknown, response: { status(code: number): { json(body: unknown): void } }) =>
     response.status(200).json({ authenticated: true }),
   register: (_request: unknown, response: { status(code: number): { json(body: unknown): void } }) =>

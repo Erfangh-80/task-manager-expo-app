@@ -9,7 +9,7 @@
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Implementation status | Core registration/login/refresh/logout code, auth middleware, Prisma models/migrations, Expo auth flows, and automated test files exist. Current verification results and known limitations are recorded in §1.6 and the system architecture; source/test existence does not mean checks passed. |
-| Design scope | Core authentication: registration, login, refresh rotation/reuse detection, logout, access-token middleware, and the corresponding mobile flows. |
+| Design scope | Core authentication: registration, login, current-user identity read, refresh rotation/reuse detection, logout, access-token middleware, and the corresponding mobile flows. |
 | Last reconciled | 2026-12-12 (source, status, and validation reconciliation) |
 
 > **Authority.** The approved main specification and Authentication Feature Specification define product behavior. This document defines implementation only. If this design and the approved specifications conflict, the specifications win and this design must be corrected. No product behavior is introduced here.
@@ -66,6 +66,7 @@ If this design conflicts with an approved source, the approved source wins and t
 |---|---|
 | Registration | `POST /api/v1/auth/register` → `201 { user }`; no session or tokens. |
 | Login | `POST /api/v1/auth/login` → `{ accessToken, refreshToken, session, user }`; creates session and initial refresh token atomically. |
+| Current user | `GET /api/v1/auth/me` → `{ user }` using the existing `UserDto`; restores current-user identity after cold-start token refresh without database or token changes. |
 | Refresh | `POST /api/v1/auth/refresh` → `{ accessToken, refreshToken }`; rotates atomically, detects reuse. |
 | Logout | `POST /api/v1/auth/logout` → revokes current session refresh tokens; access token remains valid until `exp`. |
 | Bearer middleware | Validates access JWT for auth-required endpoints; attaches `userId` and `sessionId`. |
@@ -79,7 +80,7 @@ If this design conflicts with an approved source, the approved source wins and t
 |---|---|
 | Registration screen | Email, password, display name, optional timezone; server errors by code. |
 | Login screen | Email/password/device metadata; stores refresh token in SecureStore and access token in memory. |
-| Session restore | On app start, use the SecureStore refresh token to obtain a new access token. |
+| Session restore | On app start, use the SecureStore refresh token to obtain a new access token, then fetch `/auth/me` to restore the current `UserDto`. |
 | Refresh coordination | One in-flight refresh shared by all concurrent callers; retry the failed request once. |
 | Logout | Best-effort server logout, then unconditional local token clearing. |
 | Navigation | Unauthenticated → auth stack; authenticated → app shell; restoring → loading screen. |
@@ -89,7 +90,7 @@ If this design conflicts with an approved source, the approved source wins and t
 ### 1.2 Out of scope
 
 - Password change, password reset, session listing, single-session revoke, revoke-all, and admin/deactivation endpoints (`OQ-17`).
-- Task, category, dashboard, profile, and settings features.
+- Full profile editing and task, category, dashboard, and settings features. The minimal current-user read endpoint only restores the existing authenticated `UserDto` contract; it does not add profile mutation or database fields.
 - Cookies, cookie-based sessions, CSRF tokens, and browser session storage.
 - A product-approved rate-limit policy and production abuse infrastructure remain unresolved under `OQ-21`. The current source contains only a provisional per-process, per-route IP limiter; it does not add account lockout or per-identifier limits and does not settle the product decision.
 - Audit table/schema/retention (`OQ-11`); this design uses structured server logs.
@@ -154,10 +155,10 @@ flowchart LR
 
 | Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. | Backend lint passes. `npm run test:unit` is partial/nonzero: 16 files / 199 tests passed, while `tests/health.test.ts` could not import the missing generated Prisma client and ran 0 tests. No integration tests or database operations ran. |
-| Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma generation failed on an engine-download TLS disconnect. Direct `tsc --noEmit` also fails because the generated client/types are absent, with dependent implicit-`any` diagnostics; Prisma validation, migration status, full typecheck/build, and database behavior remain unverified. |
-| Auth API | Registration, login, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. | The auth unit suites, including the focused rate-limit Supertest test, pass. The Prisma-dependent health suite blocks a clean full backend unit run; integration behavior was not tested. |
-| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, and in-memory access token exist. | Frontend tests, typecheck, lint, and Expo web export pass; no native/device runtime check was run. On cold restore, refresh returns tokens only; user profile fields are not reloaded because there is no approved profile endpoint. |
+| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. | Backend lint passes. `npm run test:unit -- tests/unit` passes **24 files / 212 tests**. The full `npm run test:unit` run reports **25 files / 239 tests passed and one failed suite** because `tests/health.test.ts` cannot import the missing generated Prisma client; no database-backed suite was run. |
+| Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma generation/typecheck could not run because fetching the schema-engine checksum from `binaries.prisma.sh` failed over TLS. Node is v22.22.3 while the package requires >=24. Prisma validation, migrations, backend typecheck/build, and database behavior remain unverified. |
+| Auth API | Registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. | The mocked-service route test passes and a database-backed `/me` integration test was added but not run because no local PostgreSQL/Docker is available. Backend lint passes; full database-backed behavior is unverified. |
+| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist. | Frontend **34 suites / 221 tests**, typecheck, lint, and Expo web export pass. Native-device verification was not run. |
 | Rate limiting | A provisional per-process fixed-window limiter is now wired to public register/login/refresh routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | The focused Supertest test passes for all three routes, IP isolation, route-specific budgets, and the `429`/`Retry-After` envelope. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
 | Security audit persistence | Reuse/security events are structured application logs; there is no durable audit table. | `OQ-11` remains open; do not describe logging as durable audit storage. |
 
