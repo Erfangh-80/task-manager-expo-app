@@ -2,6 +2,8 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 
+import { resetAuthRateLimitBucketsForTests } from "../../src/middleware/auth-rate-limit";
+
 vi.mock("../../src/middleware/require-auth", () => ({
   requireAuth: (
     request: { auth?: { userId: string; sessionId: string } },
@@ -43,6 +45,54 @@ const publicRoutes = [
 ] as const;
 
 describe("public authentication rate limit", () => {
+  it("gives an isolated test case a fresh bucket without changing the limit", async () => {
+    const requestFromSameClient = () =>
+      request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", "203.0.113.99")
+        .send({ email: "same-account@example.com", password: "not relevant" });
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await requestFromSameClient().expect(200);
+    }
+    await requestFromSameClient().expect(429);
+
+    resetAuthRateLimitBucketsForTests();
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await requestFromSameClient().expect(200);
+    }
+    await requestFromSameClient().expect(429);
+  });
+
+  it("refuses to clear rate-limit state outside the test environment", async () => {
+    const requestFromSameClient = () =>
+      request(app)
+        .post("/api/v1/auth/login")
+        .set("X-Forwarded-For", "203.0.113.98")
+        .send({ email: "same-account@example.com", password: "not relevant" });
+
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await requestFromSameClient().expect(200);
+    }
+
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      expect(() => resetAuthRateLimitBucketsForTests()).toThrow(
+        "Authentication rate-limit state can only be reset in tests.",
+      );
+    } finally {
+      if (originalNodeEnv === undefined) {
+        delete process.env.NODE_ENV;
+      } else {
+        process.env.NODE_ENV = originalNodeEnv;
+      }
+    }
+
+    await requestFromSameClient().expect(429);
+  });
+
   it("limits each public route by client IP and returns the 429 contract", async () => {
     for (const route of publicRoutes) {
       for (let attempt = 0; attempt < 10; attempt += 1) {

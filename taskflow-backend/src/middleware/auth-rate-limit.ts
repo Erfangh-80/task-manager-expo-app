@@ -12,6 +12,21 @@ export interface AuthRateLimitOptions {
 
 const DEFAULT_MAX_REQUESTS = 10;
 const DEFAULT_WINDOW_MS = 60_000;
+const limiterBuckets = new Set<Map<string, Bucket>>();
+
+/**
+ * Clear rate-limit state between independent test cases. The guard keeps this
+ * test-only control from changing a running development or production server.
+ */
+export function resetAuthRateLimitBucketsForTests(): void {
+  if (process.env.NODE_ENV !== "test") {
+    throw new Error("Authentication rate-limit state can only be reset in tests.");
+  }
+
+  for (const buckets of limiterBuckets) {
+    buckets.clear();
+  }
+}
 
 function clientAddress(request: Request): string {
   return request.ip || request.socket.remoteAddress || "unknown";
@@ -29,6 +44,9 @@ export function createAuthRateLimit(
   const maxRequests = options.maxRequests ?? DEFAULT_MAX_REQUESTS;
   const windowMs = options.windowMs ?? DEFAULT_WINDOW_MS;
   const buckets = new Map<string, Bucket>();
+  if (process.env.NODE_ENV === "test") {
+    limiterBuckets.add(buckets);
+  }
   let nextPruneAt = 0;
 
   return (request, response, next) => {

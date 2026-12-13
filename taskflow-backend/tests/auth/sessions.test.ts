@@ -2,6 +2,7 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../../src/app";
+import { resetAuthRateLimitBucketsForTests } from "../../src/middleware/auth-rate-limit";
 import { env } from "../../src/config/env";
 import { hashRefreshToken } from "../../src/modules/auth/refresh-token";
 import { closeDatabase, createTestUser, prisma, resetDatabase } from "../helpers/test-db";
@@ -40,6 +41,8 @@ function refreshTokenHash(rawToken: string): string {
 }
 
 beforeEach(async () => {
+  // Isolate process-local auth buckets; resetDatabase only clears SQL rows.
+  resetAuthRateLimitBucketsForTests();
   await resetDatabase();
   await createTestUser({ email: userAEmail });
   await createTestUser({ email: userBEmail });
