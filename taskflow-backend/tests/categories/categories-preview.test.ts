@@ -86,7 +86,7 @@ describe("GET /api/v1/categories/:categoryId/tasks", () => {
       id: active.id,
       title: "Active review",
       deletedAt: null,
-      categoryIds: [work.id, personal.id],
+      categoryIds: [personal.id, work.id],
     });
   });
 

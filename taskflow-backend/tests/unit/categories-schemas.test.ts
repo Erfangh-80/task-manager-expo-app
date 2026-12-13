@@ -107,6 +107,15 @@ describe("updateCategorySchema", () => {
       updateCategorySchema.safeParse({ name: "   ", color: "#FFFFFF" }).success,
     ).toBe(false);
   });
+
+  it("rejects client-supplied identity and generated fields alongside valid data", () => {
+    for (const field of ["id", "userId", "nameKey", "createdAt", "updatedAt"]) {
+      expect(
+        updateCategorySchema.safeParse({ name: "Renamed", [field]: "unexpected" })
+          .success,
+      ).toBe(false);
+    }
+  });
 });
 
 describe("listCategoriesQuerySchema", () => {

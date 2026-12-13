@@ -31,8 +31,10 @@ describe("password-change persistence operations", () => {
 
     expect(queryRaw).toHaveBeenCalledOnce();
     const [sql, userId] = queryRaw.mock.calls[0] as unknown as [TemplateStringsArray, string];
-    expect(sql.join(" ")).toContain("pg_advisory_xact_lock");
-    expect(sql.join(" ")).toContain("hashtextextended");
+    const query = sql.join(" ");
+    expect(query).toContain("pg_advisory_xact_lock");
+    expect(query).toContain("hashtextextended");
+    expect(query).toMatch(/\)\s+IS NULL/i);
     expect(userId).toBe(USER_ID);
   });
 

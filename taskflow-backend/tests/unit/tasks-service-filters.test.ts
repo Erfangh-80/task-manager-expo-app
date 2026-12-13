@@ -4,6 +4,7 @@ const {
   countTaskRecordsMock,
   createTaskWithCategoriesMock,
   findActiveTaskByIdMock,
+  findTrashedTaskByIdMock,
   findUserTimezoneMock,
   listTaskRecordsMock,
   restoreTaskMock,
@@ -13,6 +14,7 @@ const {
   countTaskRecordsMock: vi.fn(),
   createTaskWithCategoriesMock: vi.fn(),
   findActiveTaskByIdMock: vi.fn(),
+  findTrashedTaskByIdMock: vi.fn(),
   findUserTimezoneMock: vi.fn(),
   listTaskRecordsMock: vi.fn(),
   restoreTaskMock: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock("../../src/modules/tasks/tasks.repository", () => ({
   countTaskRecords: countTaskRecordsMock,
   createTaskWithCategories: createTaskWithCategoriesMock,
   findActiveTaskById: findActiveTaskByIdMock,
+  findTrashedTaskById: findTrashedTaskByIdMock,
   findUserTimezone: findUserTimezoneMock,
   listTaskRecords: listTaskRecordsMock,
   restoreTask: restoreTaskMock,
@@ -31,7 +34,10 @@ vi.mock("../../src/modules/tasks/tasks.repository", () => ({
   updateTaskWithCategories: updateTaskWithCategoriesMock,
 }));
 
-import { listTasks } from "../../src/modules/tasks/tasks.service";
+import {
+  listTasks,
+  restoreTask as restoreTaskService,
+} from "../../src/modules/tasks/tasks.service";
 import { dateOnlyToUtcDate } from "../../src/modules/tasks/task-dates";
 
 const FIXED_NOW = new Date("2026-12-12T00:30:00.000Z");
@@ -41,11 +47,31 @@ beforeEach(() => {
   vi.setSystemTime(FIXED_NOW);
   listTaskRecordsMock.mockReset().mockResolvedValue([]);
   countTaskRecordsMock.mockReset().mockResolvedValue(0);
+  findActiveTaskByIdMock.mockReset();
+  findTrashedTaskByIdMock.mockReset();
+  restoreTaskMock.mockReset();
   findUserTimezoneMock.mockReset().mockResolvedValue("America/New_York");
 });
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("task restoration after permanent deletion", () => {
+  it("returns 404 when the repository reports the task no longer exists", async () => {
+    restoreTaskMock.mockResolvedValue("not_found");
+
+    await expect(
+      restoreTaskService("user-1", "deleted-task-id"),
+    ).rejects.toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+
+    expect(restoreTaskMock).toHaveBeenCalledWith(
+      "user-1",
+      "deleted-task-id",
+      expect.any(Date),
+    );
+    expect(findActiveTaskByIdMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("task date-filter intersections", () => {

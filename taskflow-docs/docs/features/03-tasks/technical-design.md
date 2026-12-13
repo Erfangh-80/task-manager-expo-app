@@ -881,6 +881,8 @@ schema as `@@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map:
 The schema-drift result above is a historical record; it was not rerun in this
 mission. No database operation was performed during the 2026-12-12 reconciliation.
 
+> Validation entries §7.2.1–§7.2.5 are dated historical snapshots. The later §7.2.6 backend follow-up supersedes their older backend unit/typecheck/build claims; PostgreSQL integration remains unverified.
+
 ### 7.2.1 Reconciliation validation (2026-12-12)
 
 - Frontend `npm run test`: **24 suites / 146 tests passed**. Frontend `npm run typecheck`, `npm run lint`, and the Expo web export `npm run build` also passed. No native/device build was run.
@@ -923,6 +925,13 @@ mission. No database operation was performed during the 2026-12-12 reconciliatio
 - Prisma schema validation and backend typecheck/build remain unverified: the generated Prisma client is absent, and engine download requests to `binaries.prisma.sh` previously failed with a TLS disconnect. No backend build is claimed.
 - No native Android/iOS build or physical-device verification was performed. Automated route tests do not establish native scroll-offset, form-retention, safe-area, or flicker behavior.
 - The OQ-TASK decisions in §7.5 were reconciled into the feature specification and decision log. No dependency or migration was added.
+
+### 7.2.6 Backend regression and contract reconciliation (2026-12-12)
+
+- Backend `npm run test:unit`: **passed, 32 files / 317 tests**. Backend `npm run lint`, `npm run typecheck`, and `npm run build` also passed under Node **24.24.0**. Typecheck/build generated Prisma Client 7.10.1 with a local `taskflow_test` URL and `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`; this is static generation/compilation evidence only, not verification of Prisma's real engine or PostgreSQL schema/runtime.
+- The repository SQL-shape unit test was run RED because the query selected `pg_advisory_xact_lock(...)`'s PostgreSQL `void` result directly, then GREEN after the query projected `pg_advisory_xact_lock(...) IS NULL`. The reported Prisma deserialization error was not reproduced against PostgreSQL in this workspace. The transaction-scoped lock function, UUID-derived key, and service lock order are unchanged.
+- The integration assertions reported as failing were reconciled against the existing approved category/task contracts, rather than changing production behavior: foreign category GET/PATCH remain `404`, foreign DELETE is a no-op `204`; strict category PATCH rejects client-supplied identity/generated fields with `400` and no mutation; preview task category summaries use the approved name-then-ID order; category deletion permanently deletes assigned active and trashed tasks, so restoring a deleted task returns `404`.
+- Full backend `npm test`: **blocked before any test files ran** because the safety guard could not verify `localhost:5433/taskflow_test`. It attempted no migration or reset. The integration expectations above therefore remain unverified against live PostgreSQL; no main database or Docker volume was accessed.
 
 ### 7.3 Known limits / follow-ups
 
