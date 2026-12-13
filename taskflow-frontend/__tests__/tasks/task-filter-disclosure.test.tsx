@@ -2,7 +2,10 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
 import { CategoryMultiSelect } from "../../src/features/tasks/components/CategoryMultiSelect";
-import { TaskFilters } from "../../src/features/tasks/components/TaskFilters";
+import {
+  TaskFilters,
+  type TaskFilterSelection,
+} from "../../src/features/tasks/components/TaskFilters";
 import type { Category } from "../../src/features/categories/types";
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
@@ -19,39 +22,40 @@ const categories: Category[] = [
   },
 ];
 
-function filterProps(overrides: Record<string, unknown> = {}) {
+function filters(overrides: Partial<TaskFilterSelection> = {}): TaskFilterSelection {
+  return {
+    status: null,
+    priority: null,
+    categoryId: null,
+    dueDate: "",
+    dueFrom: "",
+    dueTo: "",
+    today: false,
+    overdue: false,
+    sort: "default",
+    ...overrides,
+  };
+}
+
+function filterProps(
+  overrides: { appliedFilters?: TaskFilterSelection } = {},
+) {
   return {
     searchText: "",
     onSearchChange: jest.fn(),
     onSearchClear: jest.fn(),
-    status: null,
-    onStatusChange: jest.fn(),
-    priority: null,
-    onPriorityChange: jest.fn(),
-    categoryId: null,
+    appliedFilters: filters(),
     categories,
     categoriesStatus: "success" as const,
-    onCategoryChange: jest.fn(),
     onRetryCategories: jest.fn(),
-    dueDate: "",
-    dueFrom: "",
-    dueTo: "",
-    onDueDateChange: jest.fn(),
-    onDueFromChange: jest.fn(),
-    onDueToChange: jest.fn(),
-    today: false,
-    overdue: false,
-    onTodayToggle: jest.fn(),
-    onOverdueToggle: jest.fn(),
-    sort: "default" as const,
-    onSortCycle: jest.fn(),
-    onClearAll: jest.fn(),
+    onApplyFilters: jest.fn(),
+    onResetFilters: jest.fn(),
     ...overrides,
   };
 }
 
 async function renderFilters(
-  overrides: Record<string, unknown> = {},
+  overrides: { appliedFilters?: TaskFilterSelection } = {},
   mode: "light" | "dark" = "light",
 ) {
   return render(
@@ -88,24 +92,32 @@ function renderCategoryMultiSelect() {
 }
 
 describe("task filter disclosure and selected states", () => {
-  it("keeps the common status/priority controls visible and collapses secondary controls", async () => {
+  it("keeps search and a compact filter trigger visible while advanced controls are collapsed", async () => {
     await renderFilters();
 
-    expect(screen.getByTestId("tasks-status-all")).toBeTruthy();
-    expect(screen.getByTestId("tasks-priority-any")).toBeTruthy();
+    expect(screen.getByTestId("tasks-search")).toBeTruthy();
     expect(screen.getByTestId("tasks-filter-advanced-toggle").props.accessibilityState).toEqual({
       expanded: false,
+      selected: false,
     });
+    expect(screen.queryByTestId("tasks-status-all")).toBeNull();
+    expect(screen.queryByTestId("tasks-priority-any")).toBeNull();
     expect(screen.queryByTestId("tasks-filter-category-cat-work")).toBeNull();
     expect(screen.queryByTestId("tasks-filter-today")).toBeNull();
     expect(screen.queryByTestId("tasks-filter-overdue")).toBeNull();
     expect(screen.queryByTestId("tasks-sort")).toBeNull();
-    expect(screen.queryByTestId("tasks-clear-filters")).toBeNull();
+    expect(screen.queryByTestId("tasks-filter-apply")).toBeNull();
   });
 
-  it("reveals secondary filters and sorting without dropping their actions", async () => {
+  it("reveals secondary filters and applies sort changes only when confirmed", async () => {
     const props = filterProps();
-    await renderFilters(props);
+    await render(
+      <ThemeProvider initialMode="light">
+        <I18nProvider>
+          <TaskFilters {...props} />
+        </I18nProvider>
+      </ThemeProvider>,
+    );
 
     await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
 
@@ -115,29 +127,56 @@ describe("task filter disclosure and selected states", () => {
     expect(screen.getByTestId("tasks-sort")).toBeTruthy();
     expect(screen.getByTestId("tasks-filter-advanced-toggle").props.accessibilityState).toEqual({
       expanded: true,
+      selected: false,
     });
 
     await fireEvent.press(screen.getByTestId("tasks-sort"));
-    expect(props.onSortCycle).toHaveBeenCalledTimes(1);
+    expect(props.onApplyFilters).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+    expect(props.onApplyFilters).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: "dueDate" }),
+    );
   });
 
-  it("opens the panel when a less-used filter is already active", async () => {
-    await renderFilters({ today: true });
+  it("shows an active-filter indicator and count for applied secondary filters", async () => {
+    await renderFilters({ appliedFilters: filters({ today: true }) });
 
     expect(screen.getByTestId("tasks-filter-advanced-toggle").props.accessibilityState).toEqual({
-      expanded: true,
+      expanded: false,
+      selected: true,
     });
+    expect(screen.getByTestId("tasks-filter-count-value").props.children).toBe(1);
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
     expect(screen.getByTestId("tasks-filter-today").props.accessibilityState).toEqual({
       selected: true,
     });
-    expect(screen.getByTestId("tasks-clear-filters")).toBeTruthy();
+  });
+
+  it("keeps unapplied filter drafts if the sheet is dismissed and reopened", async () => {
+    await renderFilters();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.press(screen.getByTestId("tasks-status-TODO"));
+    expect(screen.getByTestId("tasks-status-TODO").props.accessibilityState).toEqual({
+      selected: true,
+    });
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-dismiss"));
+    expect(screen.queryByTestId("tasks-status-TODO")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    expect(screen.getByTestId("tasks-status-TODO").props.accessibilityState).toEqual({
+      selected: true,
+    });
   });
 
   it.each([
     ["light", lightColors],
     ["dark", darkColors],
   ] as const)("uses a soft but clear selected filter state in %s theme", async (mode, colors) => {
-    await renderFilters({ status: "DONE" }, mode);
+    await renderFilters({ appliedFilters: filters({ status: "DONE" }) }, mode);
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
 
     const status = screen.getByTestId("tasks-status-DONE");
     expect(status.props.accessibilityState).toEqual({ selected: true });
@@ -167,8 +206,6 @@ describe("task filter disclosure and selected states", () => {
 
     expect(container.props.accessibilityRole).toBeUndefined();
     expect(screen.getByRole("header")).toBeTruthy();
-    expect(
-      screen.getByRole("checkbox", { name: "Work", checked: true }),
-    ).toBe(option);
+    expect(screen.getByRole("checkbox", { name: "Work", checked: true })).toBe(option);
   });
 });

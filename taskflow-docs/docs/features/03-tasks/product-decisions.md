@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Feature | `03-tasks` |
-| Status | **No Product Owner decisions recorded — 16 open questions; recommendations applied provisionally** |
+| Status | **7 Product Owner approvals cover 8 OQ items; 7 questions remain open; task quotas and task-specific mutation rate limiting are out of scope** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../system-architecture.md) |
@@ -14,7 +14,7 @@
 
 > **Authority notice.** The main specification remains the source of truth. Approved Task behavior in `docs/specification.md` §1.6–§1.7, §2.4, §3, §4.1, and §5 is preserved and is not reopened here. Decisions recorded in the Decision Log (`§7`) are authoritative only when the Product Owner signs them.
 
-> **Provisional delivery notice.** Feature 03 was implemented before Product Owner sign-off. To avoid blocking delivery, the recommendations below were applied as **PROVISIONAL — NOT PRODUCT OWNER APPROVED** decisions. They are internally consistent, documented, and covered by tests, but they do not replace explicit approval. Each provisional choice is logged in `§7.2` for review and revision.
+> **Decision status.** The Product Owner approved `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` on 2026-12-13; `OQ-TASK-04` was approved on 2026-12-12. Those decisions are recorded in `§7` and reflected in the feature specification and technical design. Other recommendations remain **PROVISIONAL — NOT PRODUCT OWNER APPROVED** unless explicitly marked out of scope. Task creation/restoration quotas and task-specific mutation rate limiting are out of scope for Feature 03.
 
 ---
 
@@ -24,9 +24,10 @@
 
 | State | Meaning |
 |---|---|
-| **Open** | No explicit Product Owner decision exists. All 16 questions in this brief are Open. |
+| **Open** | No explicit Product Owner decision exists. Seven questions remain open; OQ-TASK-15 is covered by the OQ-TASK-07 category-response-order selection, and OQ-TASK-14 is out of scope. See the dashboard and `§7`. |
 | **Decided** | The Product Owner has recorded an explicit decision, date, and rationale in `§7`. |
 | **Provisional** | A recommendation was implemented to unblock Feature 03. It is not approved and must be confirmed or revised. |
+| **Out of scope** | Feature 03 does not implement task quotas or task-specific mutation rate limiting; broader abuse controls are project-wide concerns. |
 
 ### 0.2 Priority legend
 
@@ -59,7 +60,7 @@ The main specification fixes the Task data model, endpoints, response fields, st
 - delete/restore idempotency and Trash UX;
 - navigation, quick status toggling, due-date input, `completedAt` display, offline behavior, caps, category ordering, and unknown-field handling.
 
-The provisional answers are deliberately conservative. They reuse the existing error envelope, authentication helper, category API, i18n/theme system, and PostgreSQL canonicalization. No new runtime dependency, shared package, external service, or unrelated redesign was introduced.
+The Product Owner has now approved the current implementation choices for response/pagination and write statuses (`OQ-TASK-02`), sort tokens (`-03`), search canonical-empty behavior (`-05`), title/description length caps (`-06`), category-ID replacement (`-07`), and strict unknown-field rejection (`-16`); the date-filter semantics in `-04` were approved earlier. Remaining recommendations continue to be provisional. The implementation reuses the existing error envelope, authentication helper, category API, i18n/theme system, and PostgreSQL canonicalization. No new runtime dependency, shared package, external service, or unrelated redesign was introduced.
 
 ### 1.1 Approved decisions that are **not** open
 
@@ -80,24 +81,24 @@ The provisional answers are deliberately conservative. They reuse the existing e
 
 ## 2. Decision dashboard
 
-| OQ | Topic | Priority | Provisional choice | PO decision |
+| OQ | Topic | Priority | Current choice / scope | PO decision |
 |---|---|---|---|---|
 | `OQ-TASK-01` | Confirm Tasks as Feature 03 and order after Categories | Important | Tasks 03; implemented after Categories | — |
-| `OQ-TASK-02` | Response envelope, statuses, page pagination, no-op semantics | **Blocking** | `{items,page,pageSize,total}`; `201`/`200`/`204`; no-op `200`; empty PATCH `400` | — |
-| `OQ-TASK-03` | `sort` token semantics | **Blocking** | Field token with optional `-` prefix; `default` uses approved ordering | — |
-| `OQ-TASK-04` | Date-filter combinations; today/overdue and DONE | **Blocking** | today/overdue exclude DONE; contradictory date filters → `400` | — |
-| `OQ-TASK-05` | Search scope, index, empty canonical query | **Blocking** | Canonical substring over title+description; trigram GIN; empty input = no filter | — |
-| `OQ-TASK-06` | Title/description limits and normalization | **Blocking** | Title 1–200 code points; description ≤5,000; trim; empty description → null | — |
-| `OQ-TASK-07` | `categoryIds` validation, duplicates, max, errors | **Blocking** | Max 100; dedupe; same-user required; missing/foreign → `404` | — |
+| `OQ-TASK-02` | Response envelope, statuses, page pagination, no-op semantics | **Blocking** | `{items,page,pageSize,total}`; page 1/pageSize 20 (max 100); current create/GET/PATCH/restore/delete statuses; empty PATCH `400`; no-op PATCH returns current resource | Approved: retain current behavior, 2026-12-13 |
+| `OQ-TASK-03` | `sort` token semantics | **Blocking** | `dueDate`, `createdAt`, `updatedAt`, `title` with optional `-`; omitted sort uses approved default; explicit `default`/priority sorts rejected; descending dueDate keeps nulls last | Approved: retain current behavior, 2026-12-13 |
+| `OQ-TASK-04` | Date-filter combinations; today/overdue and DONE | **Blocking** | today/overdue exclude DONE; contradictory date filters → `400` | Approved: Feature 03 §7.4 semantics, 2026-12-12 |
+| `OQ-TASK-05` | Search scope, index, empty canonical query | **Blocking** | Canonical substring over title+description; trigram GIN; whitespace-only = no filter; non-empty canonical-empty query → `400 VALIDATION_ERROR` | Approved: retain current search behavior except canonical-empty is validation error, 2026-12-13 |
+| `OQ-TASK-06` | Title/description limits and normalization | **Blocking** | Keep current 120-code-point title and 2,000-code-point description limits | Approved: retain current length limits, 2026-12-13 |
+| `OQ-TASK-07` | `categoryIds` validation, duplicates, max, errors | **Blocking** | Deduplicate before max 100; same-owner atomic replacement; missing/foreign → `404`; summaries name then id | Approved: retain current behavior, 2026-12-13 |
 | `OQ-TASK-08` | Trash UX and delete/restore idempotency | Important | Confirm delete; Trash+restore; repeated DELETE of an owned trashed task → `204`; repeated restore → `404` | Existing tests/contracts fix repeat-delete behavior; restore behavior remains as recorded below. |
 | `OQ-TASK-09` | Navigation and screen placement | Important | Home card → Tasks stack + Trash screen | — |
 | `OQ-TASK-10` | Quick status toggle vs form-only | Important | Status edited in form; no optimistic quick toggle in MVP | — |
 | `OQ-TASK-11` | Due-date input/display and Jalali | **Blocking** | Jalali display; ISO Gregorian text input with Jalali preview; no picker | — |
 | `OQ-TASK-12` | Display `completedAt` | Deferred | Read-only display of completion state; no separate timestamp card | — |
 | `OQ-TASK-13` | Offline/caching/optimistic updates | Deferred | Online-only; refetch on focus; no optimistic mutations | — |
-| `OQ-TASK-14` | Task caps/rate limiting | Deferred | No hard cap in MVP | — |
-| `OQ-TASK-15` | Category summary ordering | Deferred | Category name ASC, then id | — |
-| `OQ-TASK-16` | Unknown-field policy | Deferred | Zod strips unknown keys; never mass-assign | — |
+| `OQ-TASK-14` | Task caps/rate limiting | Out of scope | No task quota on create/restore; no task-specific mutation rate limiter. Broader abuse controls remain project-wide. | Feature scope; no separate PO decision recorded |
+| `OQ-TASK-15` | Category summary ordering | Decided via `OQ-TASK-07` | Category summaries and `categoryIds` are name ASC, then id ASC | Included in OQ-TASK-07 approval, 2026-12-13 |
+| `OQ-TASK-16` | Unknown-field policy | Deferred | Reject unknown fields with strict schema validation; never mass-assign | Approved: strict rejection, 2026-12-13 |
 
 ---
 
@@ -131,32 +132,27 @@ The provisional answers are deliberately conservative. They reuse the existing e
 ### OQ-TASK-02 — Response envelope, statuses, pagination, and no-op semantics
 
 - **Question:** What does a list response look like, which statuses are returned, and how are no-op writes handled?
-- **Recommendation (provisional):**
-  - Direct Task resource for create/detail/update/restore.
-  - List/Trash `{ items, page, pageSize, total }`.
-  - `POST`/restore `201`/`200`, `GET`/`PATCH` `200`, `DELETE` `204`.
-  - `page` default 1, `pageSize` default 20, max 100.
-  - Empty PATCH → `400`; no-op PATCH → `200` current resource; repeated DELETE of an owned trashed task → `204`; repeated restore → `404`.
-- **Rationale:** The main specification names `page` and `pageSize`, so page-based pagination is the literal reading. `total` is required for usable page navigation. The status choices mirror Categories and established HTTP semantics.
+- **Approved selection (Product Owner, 2026-12-13):** Retain the current contract: direct Task resource for create/detail/update/restore; list and Trash return `{ items, page, pageSize, total }`; page defaults to 1 and pageSize defaults to 20 (maximum 100); create returns `201`, task and Trash list/detail GETs return `200`, PATCH and restore return `200`, and DELETE returns `204`; empty PATCH returns `400 VALIDATION_ERROR`; no-op PATCH returns the current resource without changing `updatedAt`.
+- **Rationale:** Preserve the established response contract and predictable page-based pagination. The current status behavior is consistent across the API and already exercised by tests.
 - **Risk:** Large offsets degrade with scale; cursor pagination may be required later.
+- **Scope note:** This selection covers the listed create/GET/PATCH/restore/delete statuses and PATCH semantics; it does not decide repeated-restore idempotency, which remains tracked under `OQ-TASK-08`.
 
 ### OQ-TASK-03 — `sort` token semantics
 
 - **Question:** How does `sort` select an order?
-- **Recommendation (provisional):** Accept `default`, `priority`, `dueDate`, `createdAt`, `updatedAt`, `title`; an optional leading `-` reverses direction. `default` = `priority DESC, dueDate ASC NULLS LAST, createdAt DESC, id DESC`. Natural directions: priority DESC, dueDate ASC NULLS LAST, createdAt DESC, updatedAt DESC, title ASC. Always append `id DESC` as tie-breaker.
-- **Rationale:** One compact token is easy to validate/test and does not require a second `order` parameter absent from the main specification.
-- **Alternatives:** `sortBy` + `order` (new parameter, not approved); multiple sort keys (complex UI).
-- **Risk:** A leading `-` on `default` is meaningless; reject or ignore consistently. Implementation rejects `-default` as invalid.
+- **Approved selection (Product Owner, 2026-12-13):** Keep the current tokens: `dueDate`, `createdAt`, `updatedAt`, and `title`, each optionally prefixed with `-`. Omitting `sort` selects the approved default ordering. Explicit `default`, `priority`, and `-priority` sort values remain rejected. Descending due-date ordering keeps null due dates last; all orders retain the deterministic `id DESC` tie-breaker.
+- **Rationale:** Preserve the supported API and current UI sort choices while keeping the approved default priority ordering available when `sort` is omitted.
+- **Risk:** Priority is not an explicit user-selectable sort token; adding one requires a later product decision.
 
 ### OQ-TASK-04 — Date filters and today/overdue semantics
 
 - **Question:** How do `dueDate`, `dueFrom`, `dueTo`, `today`, and `overdue` combine, and do they include `DONE`?
-- **Recommendation (provisional):**
-  - All filters combine with AND.
+- **Approved selection (Product Owner, 2026-12-12; Feature 03 §7.4):**
+  - All compatible filters combine with AND.
   - `today=true` → `dueDate = user-local today` and status `TODO|IN_PROGRESS`.
   - `overdue=true` → `dueDate < user-local today` and status `TODO|IN_PROGRESS`.
   - `today=true` and `overdue=true` together → `400`.
-  - `dueDate` cannot combine with `dueFrom`/`dueTo` → `400`.
+  - `dueDate` cannot combine with `dueFrom` or `dueTo` → `400`.
   - `dueFrom <= dueTo`, inclusive.
 - **Rationale:** Matches Dashboard’s pending/today/overdue semantics in main spec §5 and avoids contradictory filters.
 - **Risk:** Users may want completed tasks in today/overdue history; a later `includeDone` flag could be added.
@@ -164,25 +160,24 @@ The provisional answers are deliberately conservative. They reuse the existing e
 ### OQ-TASK-05 — Search scope, index, and empty canonical query
 
 - **Question:** Which fields does `q` search, how is it indexed, and what happens when canonicalization empties the query?
-- **Recommendation (provisional):** Search canonicalized title + description using `app_canonicalize_text`, substring match with literal `%`/`_`, backed by a `pg_trgm` GIN index on `tasks.search_key`. Whitespace-only input means no filter; non-empty input that canonicalizes to empty returns an empty page.
-- **Rationale:** Reuses the approved canonicalization function. `pg_trgm` is the explicitly allowed implementation detail in main spec §3.3 and keeps `contains` practical.
+- **Approved selection (Product Owner, 2026-12-13):** Search canonicalized title + description using `app_canonicalize_text`, with literal `%`/`_` substring matching and the existing `pg_trgm` GIN index. Whitespace-only input means no filter. Non-empty input that canonicalizes to empty returns `400 VALIDATION_ERROR`.
+- **Rationale:** Reuses the approved canonicalization function and existing index while distinguishing an intentionally blank search from input that contains no searchable characters.
 - **Alternatives:** `ILIKE` without an index (simpler, slower); FTS (Persian stemming limited).
 - **Risk:** Adds the `pg_trgm` extension dependency; migration documents it explicitly. Production image must permit extensions.
 
 ### OQ-TASK-06 — Title/description limits and normalization
 
 - **Question:** What are the maximum lengths and normalization rules?
-- **Recommendation (provisional):** Title: required, trimmed, 1–200 Unicode code points, reject C0/C1 controls, line/paragraph separators, and bidi override/isolate controls; allow Unicode/emoji/ZWNJ/ZWJ. Description: optional, trimmed, max 5,000 code points, empty → `null`, line breaks allowed, bidi overrides rejected.
-- **Rationale:** Bounds abuse and UI layout while allowing legitimate Persian text and emoji. Matches the spirit of Category name validation without copying its 50-character limit.
-- **Risk:** 200/5,000 are arbitrary; Product Owner may prefer different limits.
+- **Approved selection (Product Owner, 2026-12-13):** Keep the current limits: a required title of at most 120 Unicode code points and an optional description of at most 2,000 Unicode code points. The existing trimming, empty-description, Unicode, and control-character handling remains as documented in the feature specification; this decision does not add new normalization rules.
+- **Rationale:** Retain the current input bounds and avoid an unrequested limit change.
+- **Risk:** Longer task text requires a later explicit decision if product needs change.
 
 ### OQ-TASK-07 — `categoryIds` validation, duplicates, maximum, and errors
 
 - **Question:** How are category IDs validated and what happens on failure?
-- **Recommendation (provisional):** Array of UUIDs, max 100, duplicates deduplicated. Every ID must belong to the authenticated user. Missing/foreign category → `404 NOT_FOUND`. Assignment replacement is atomic; on failure nothing changes. Response order is category name ASC, then id.
-- **Rationale:** Composite FKs already guarantee same-user assignment at the database level. `404` avoids existence disclosure and matches ownership conventions.
-- **Alternatives:** `400` for unknown categories (leaks less but less consistent with ownership policy); silently dropping unknown IDs (data loss).
-- **Risk:** A user with many categories could hit the cap; no cap is approved in the main spec.
+- **Approved selection (Product Owner, 2026-12-13):** Deduplicate submitted UUIDs before enforcing the maximum of 100 unique IDs. Every ID must belong to the authenticated user; missing or foreign categories return `404 NOT_FOUND`. Create/update category assignment is validated and replaced atomically. Task response categories are ordered by name ASC, then id ASC, with `categoryIds` in the same order.
+- **Rationale:** Composite FKs guarantee same-user assignment at the database level; `404` avoids existence disclosure and atomic replacement avoids partial updates.
+- **Risk:** The 100-unique-category limit is a product constraint; revisit only with an explicit decision.
 
 ### OQ-TASK-08 — Trash UX and delete/restore idempotency
 
@@ -230,51 +225,50 @@ The provisional answers are deliberately conservative. They reuse the existing e
 ### OQ-TASK-14 — Task caps and rate limiting
 
 - **Question:** Is there a maximum number of tasks per user?
-- **Recommendation (provisional):** No hard cap in the MVP. Revisit with project-wide rate limiting/abuse controls.
-- **Rationale:** No approved limit or quota exists; adding one would create an undocumented error path.
-- **Risk:** Abuse/storage growth; operational concern, not product behavior.
+- **Feature scope:** Task creation and restoration have no active-task quota, and task mutation routes do not apply task-specific rate limiting. Broader abuse controls are a project-wide operational concern and are not implemented in Feature 03.
+- **Rationale:** Feature 03 explicitly excludes per-user task caps and rate limiting; adding them would create an unapproved product error path.
+- **Status:** Out of scope, not a separate Product Owner decision. The standalone optional rate-limit helper does not affect task routes.
 
 ### OQ-TASK-15 — Category summary ordering
 
 - **Question:** In what order are `categories` and `categoryIds` returned?
-- **Recommendation (provisional):** Category name ASC, then id ASC; `categoryIds` follows the same order.
-- **Rationale:** Deterministic responses simplify tests and UI rendering.
-- **Risk:** A canonical name sort might be preferred; display order is not user-configurable.
+- **Approved selection (covered by Product Owner's OQ-TASK-07 approval, 2026-12-13):** Category summaries and `categoryIds` are ordered by category name ASC, then id ASC.
+- **Rationale:** The selection makes response ordering deterministic and directly covers the category-order question.
 
 ### OQ-TASK-16 — Unknown-field policy
 
 - **Question:** How are unknown JSON fields handled?
-- **Recommendation (provisional):** Zod object schemas strip unknown keys. Unknown fields are ignored, never persisted, and cannot override `userId`, `completedAt`, `deletedAt`, or timestamps.
-- **Rationale:** Prevents mass assignment without inventing a stricter rejection policy while Authentication `OQ-22` remains open.
-- **Risk:** Clients sending typos receive no error; may be revisited project-wide.
+- **Approved selection (Product Owner, 2026-12-13):** Strict request schemas reject unknown fields with `400 VALIDATION_ERROR`; unknown values are never ignored or mass-assigned. This applies to task create/update bodies and list/Trash query objects.
+- **Rationale:** Surfacing unsupported fields catches client typos and prevents writable-field ambiguity; server-managed fields remain unaccepted.
+- **Risk:** Clients with stale or misspelled fields must correct their requests before the operation succeeds.
 
 ---
 
 ## 5. Remaining decisions
 
-`OQ-TASK-12`, `OQ-TASK-13`, and `OQ-TASK-14` are deferred operational/UX refinements. `OQ-TASK-16` depends on the project-wide policy. None blocks the implemented contract.
+`OQ-TASK-01` and `-08` through `-13` remain open or deferred as shown in the dashboard. `OQ-TASK-14` is outside Feature 03 scope: there is no task quota or task-specific mutation rate limiter, and no separate PO decision is implied. `OQ-TASK-15` is covered by the OQ-TASK-07 response-order approval. `OQ-TASK-16` is decided: unknown fields are rejected strictly.
 
 ---
 
 ## 6. Minimum decision set to start Technical Design
 
-The provisional implementation required concrete answers for `OQ-TASK-02`–`07` and `11`. Those answers are recorded above and in `technical-design.md`. The minimum set is: response envelope/pagination, sort tokens, date-filter semantics, search scope, validation limits, category assignment behavior, and due-date display.
+The core API questions `OQ-TASK-02` through `-07` are now decided (`-04` was approved on 2026-12-12; `-02`, `-03`, and `-05` through `-07` on 2026-12-13). Due-date input/display (`OQ-TASK-11`) remains provisional. The still-open Product Owner choices are tracked separately in the dashboard and `§7`.
 
 ---
 
 ## 7. Decision log
 
-Record only explicit Product Owner decisions here. Empty rows mean the question remains **Open**.
+Record explicit Product Owner decisions here. Empty rows have no standalone decision; consult the dashboard for any scope exclusion or OQ explicitly covered by another decision.
 
 | OQ | Decision (option or modified option) | Rationale | Documents to update | Decided by | Date |
 |---|---|---|---|---|---|
 | `OQ-TASK-01` | | | | | |
-| `OQ-TASK-02` | | | | | |
-| `OQ-TASK-03` | | | | | |
-| `OQ-TASK-04` | | | | | |
-| `OQ-TASK-05` | | | | | |
-| `OQ-TASK-06` | | | | | |
-| `OQ-TASK-07` | | | | | |
+| `OQ-TASK-02` | Approve current list/Trash envelope `{ items, page, pageSize, total }`; defaults page 1/pageSize 20, max 100; approve current create/GET/PATCH/restore/delete statuses; empty PATCH is `400`; no-op PATCH returns current resource. | Preserve the implemented API contract and pagination behavior. | Feature 03 specification, technical design, and API tests. | Product Owner | 2026-12-13 |
+| `OQ-TASK-03` | Keep current sort tokens (`dueDate`, `createdAt`, `updatedAt`, `title`, optional `-`); omitted sort uses approved default; explicit `default` and priority sorts remain rejected; descending due-date keeps nulls last. | Preserve current sort API and deterministic null behavior. | Feature 03 specification, technical design, schema/service tests. | Product Owner | 2026-12-13 |
+| `OQ-TASK-04` | Feature 03 §7.4: compatible filters combine with AND; exact `dueDate` cannot combine with `dueFrom`/`dueTo`; today and overdue are mutually exclusive (`400`); both exclude DONE; range bounds are inclusive and ordered. | Avoid contradictory date inputs while preserving user-timezone pending-task semantics. | Feature 03 specification, task query schema/service, and integration tests. | Product Owner | 2026-12-12 |
+| `OQ-TASK-05` | Whitespace-only search means no filter; non-empty input that canonicalizes to empty returns `400 VALIDATION_ERROR`. Keep canonical substring search over title/description with literal wildcard handling and the existing index. | Distinguish intentional blank search from non-searchable input without changing search scope. | Feature 03 specification, task query schema/service, and API/unit tests. | Product Owner | 2026-12-13 |
+| `OQ-TASK-06` | Keep title maximum 120 Unicode code points and description maximum 2,000 Unicode code points. | Retain current input bounds; no normalization behavior change was requested. | Feature 03 specification, technical design, and schema tests. | Product Owner | 2026-12-13 |
+| `OQ-TASK-07` | Deduplicate category IDs before max 100; require same-owner IDs and atomic replacement; missing/foreign IDs return `404`; response categories sort name then ID. | Preserve current ownership, replacement, and deterministic response behavior. | Feature 03 specification, technical design, and task/category API tests. | Product Owner | 2026-12-13 |
 | `OQ-TASK-08` | | | | | |
 | `OQ-TASK-09` | | | | | |
 | `OQ-TASK-10` | | | | | |
@@ -282,8 +276,8 @@ Record only explicit Product Owner decisions here. Empty rows mean the question 
 | `OQ-TASK-12` | | | | | |
 | `OQ-TASK-13` | | | | | |
 | `OQ-TASK-14` | | | | | |
-| `OQ-TASK-15` | | | | | |
-| `OQ-TASK-16` | | | | | |
+| `OQ-TASK-15` | Covered by the OQ-TASK-07 approval: category summaries and `categoryIds` order by category name ASC, then id ASC. | The Product Owner's OQ-TASK-07 selection explicitly includes response ordering. | Feature 03 specification, technical design, and task/category response tests. | Product Owner (within OQ-TASK-07 approval) | 2026-12-13 |
+| `OQ-TASK-16` | Reject unknown request fields with strict validation. | Catch unsupported or misspelled fields and prevent ambiguous writes. | Feature 03 specification, technical design, and schema tests. | Product Owner | 2026-12-13 |
 
 ### 7.1 Sign-off checklist
 
@@ -295,26 +289,17 @@ Record only explicit Product Owner decisions here. Empty rows mean the question 
 
 ### 7.2 Provisional implementation decisions (not Product Owner approved)
 
-**PROVISIONAL — NOT PRODUCT OWNER APPROVED.**
+**PROVISIONAL — NOT PRODUCT OWNER APPROVED.** The rows below list unresolved implementation recommendations only. `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` were approved on 2026-12-13; `OQ-TASK-04` was approved on 2026-12-12. `OQ-TASK-14` is an explicit Feature 03 scope exclusion, not a provisional implementation decision.
 
 | OQ | Provisional decision applied | Basis | Risk / future action | Date |
 |---|---|---|---|---|
 | `OQ-TASK-01` | Tasks is Feature 03, implemented after Categories. | Main spec Task contract + Feature 02 sequencing. | Renumber if product order changes. | 2026-12-10 |
-| `OQ-TASK-02` | Direct Task resource; list/Trash `{items,page,pageSize,total}`; `201`/`200`/`204`; no-op PATCH `200`; empty PATCH `400`; page default 1, pageSize default 20/max 100. | Literal main-spec `page`/`pageSize` + Categories conventions. | Offset pagination may need cursor later; confirm `total`. | 2026-12-10 |
-| `OQ-TASK-03` | `sort` accepts field token with optional `-`; default uses approved ordering; always id tie-breaker. | Single approved `sort` parameter. | Reject/ignore `-default`; document client behavior. | 2026-12-10 |
-| `OQ-TASK-04` | Date filters combine with AND; today/overdue exclude DONE; contradictory date filters `400`. | Dashboard pending semantics (main spec §5). | Product may want DONE history in today/overdue. | 2026-12-10 |
-| `OQ-TASK-05` | Canonical substring over title+description; `pg_trgm` GIN index; whitespace query = no filter; canonical-empty = empty page. | Main spec §3 canonicalization + allowed trigram detail. | Extension must exist in deployment image. | 2026-12-10 |
-| `OQ-TASK-06` | Title 1–200 code points; description ≤5,000; reject control/bidi overrides; description empty → null. | Bounds abuse; Category validation style. | Limits are not approved; change schema/tests if revised. | 2026-12-10 |
-| `OQ-TASK-07` | `categoryIds` max 100, dedupe, same-user required, missing/foreign → `404`, atomic replace, name-asc order. | Composite FK ownership + ownership→404 convention. | Cap/order not approved; may need `400` instead. | 2026-12-10 |
 | `OQ-TASK-08` | Normal task DELETE soft-deletes to Trash; repeat DELETE for an owned trashed task is `204`; restore remains `404` when not restorable. Category DELETE permanently cascades assigned active/trashed tasks with explicit preview/warning. | Existing regression tests and latest approved task/category requirements. | Category cascade is destructive and must keep exact count, review, and warning copy aligned with the affected task set. | 2026-12-12 |
 | `OQ-TASK-09` | Home card → Tasks stack (`index`, `new`, `[taskId]`, `trash`). | Mirrors Categories navigation. | May move to tabs with Dashboard. | 2026-12-10 |
 | `OQ-TASK-10` | Status edited in form; no quick toggle/optimistic mutation. | Single validated completion path. | Extra taps; revisit with interaction design. | 2026-12-10 |
 | `OQ-TASK-11` | Jalali display; ISO Gregorian input with Jalali preview; no date picker/dependency. | Jalali display locked; no new dependency. | UX friction for Jalali-only users. | 2026-12-10 |
 | `OQ-TASK-12` | Show status/completion state; no separate `completedAt` timestamp card. | Approved scope does not require display. | Future history UI. | 2026-12-10 |
 | `OQ-TASK-13` | Online-only; refetch on focus; stale-request cancellation; no optimistic mutations. | Categories precedent. | Flaky-network UX. | 2026-12-10 |
-| `OQ-TASK-14` | No task cap/rate limiting in this feature. | No approved quota; project-wide concern. | Operational risk. | 2026-12-10 |
-| `OQ-TASK-15` | Category summaries and `categoryIds` ordered by name ASC, then id. | Deterministic output. | May prefer canonical/creation order. | 2026-12-10 |
-| `OQ-TASK-16` | Unknown JSON fields stripped; never mass-assigned. | Zod default; avoids conflict with Auth `OQ-22`. | Typos silently ignored. | 2026-12-10 |
 
 ### 7.3 Accepted implementation assumptions
 

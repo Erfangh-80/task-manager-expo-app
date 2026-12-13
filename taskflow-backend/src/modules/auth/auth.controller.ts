@@ -9,6 +9,7 @@ import {
   registerSchema,
 } from "./auth.schemas";
 import { DuplicateEmailError, authService } from "./auth.service";
+import type { CurrentUserResponse } from "./auth.types";
 
 function requestMetadata(request: Request): {
   ip: string | null;
@@ -33,6 +34,23 @@ export const register: RequestHandler = async (request, response) => {
 
     throw error;
   }
+};
+
+export const currentUser: RequestHandler = async (request, response) => {
+  const auth = request.auth;
+
+  if (!auth) {
+    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+  }
+
+  const user = await authService.getCurrentUser(auth.userId);
+
+  if (!user) {
+    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+  }
+
+  const result: CurrentUserResponse = { user: toUserDto(user) };
+  response.status(200).json(result);
 };
 
 export const login: RequestHandler = async (request, response) => {

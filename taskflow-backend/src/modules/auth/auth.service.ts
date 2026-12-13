@@ -16,6 +16,7 @@ import {
   createUser,
   findRefreshTokenByHash,
   findUserByEmail,
+  findUserById,
   lockRefreshTokenByHash,
   lockSession,
   lockSessionAndUser,
@@ -66,6 +67,7 @@ export type RefreshOutcome =
 
 export interface AuthService {
   register(input: RegisterInput): Promise<User>;
+  getCurrentUser(userId: string): Promise<User | null>;
   login(input: LoginInput & RequestMetadata): Promise<LoginOutcome>;
   refresh(rawToken: string, metadata: RequestMetadata): Promise<RefreshOutcome>;
   logout(userId: string, sessionId: string): Promise<void>;
@@ -109,6 +111,10 @@ export function createAuthService(
 
         throw error;
       }
+    },
+
+    async getCurrentUser(userId) {
+      return findUserById(userId);
     },
 
     async login(input) {

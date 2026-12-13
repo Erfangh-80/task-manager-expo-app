@@ -73,6 +73,10 @@ export async function findUserByEmail(emailLower: string): Promise<User | null> 
   return id ? prisma.user.findUnique({ where: { id } }) : null;
 }
 
+export async function findUserById(userId: string): Promise<User | null> {
+  return prisma.user.findUnique({ where: { id: userId } });
+}
+
 export async function lockUserForUpdate(
   tx: Prisma.TransactionClient,
   userId: string,

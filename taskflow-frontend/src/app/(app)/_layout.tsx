@@ -1,4 +1,4 @@
-import { Redirect, Stack } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
 import { View } from "react-native";
 
 import { AppBottomNavigation } from "../../components/AppBottomNavigation";
@@ -20,8 +20,15 @@ export default function AppLayout() {
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <Stack screenOptions={{ headerShown: false }} />
-      <AppBottomNavigation />
+      <Tabs
+        screenOptions={{ headerShown: false }}
+        tabBar={() => <AppBottomNavigation />}
+      >
+        <Tabs.Screen name="home" />
+        <Tabs.Screen name="tasks" />
+        <Tabs.Screen name="categories" />
+        <Tabs.Screen name="more" />
+      </Tabs>
     </View>
   );
 }

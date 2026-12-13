@@ -8,6 +8,7 @@ export type IconName =
   | "more"
   | "plus"
   | "search"
+  | "filter"
   | "trash"
   | "chevron"
   | "close"
@@ -210,6 +211,47 @@ export function Icon({
             }}
           />
         </>
+      );
+      break;
+    case "filter":
+      content = (
+        <View style={{ width: 18 * unit, gap: 2 * unit }}>
+          {[3, 10, 6].map((offset, index) => (
+            <View
+              key={index}
+              style={{
+                height: 4 * unit,
+                flexDirection: "row",
+                alignItems: "center",
+              }}
+            >
+              <View
+                style={{
+                  width: offset * unit,
+                  height: stroke,
+                  backgroundColor: color,
+                }}
+              />
+              <View
+                style={{
+                  width: 4 * unit,
+                  height: 4 * unit,
+                  borderWidth: stroke,
+                  borderColor: color,
+                  borderRadius: 2 * unit,
+                  backgroundColor: "transparent",
+                }}
+              />
+              <View
+                style={{
+                  flex: 1,
+                  height: stroke,
+                  backgroundColor: color,
+                }}
+              />
+            </View>
+          ))}
+        </View>
       );
       break;
     case "trash":

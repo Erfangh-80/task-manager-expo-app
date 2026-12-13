@@ -13,7 +13,11 @@ import type { MessageKey } from "../../../i18n";
 import { ApiError, apiRequest } from "../../../lib/api-client";
 import { authApi } from "../api/auth-api";
 import { tokenStorage } from "../storage/token-storage";
-import type { LoginInput, RegisterInput } from "../types";
+import type {
+  CurrentUserResponse,
+  LoginInput,
+  RegisterInput,
+} from "../types";
 import {
   authReducer,
   initialAuthState,
@@ -108,31 +112,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return promise;
   }, [performRefresh]);
 
-  useEffect(() => {
-    let active = true;
-
-    async function restore(): Promise<void> {
-      const stored = await tokenStorage.getRefreshToken();
-
-      if (!active) {
-        return;
-      }
-
-      if (!stored) {
-        dispatch({ type: "SIGNED_OUT" });
-        return;
-      }
-
-      await refreshAccessToken();
-    }
-
-    void restore();
-
-    return () => {
-      active = false;
-    };
-  }, [refreshAccessToken]);
-
   const login = useCallback(async (input: LoginInput) => {
     epochRef.current += 1;
     refreshPromiseRef.current = null;
@@ -225,6 +204,53 @@ export function AuthProvider({ children }: PropsWithChildren) {
     },
     [clearLocal, refreshAccessToken],
   );
+
+  useEffect(() => {
+    let active = true;
+
+    async function restore(): Promise<void> {
+      const restoreEpoch = epochRef.current;
+      const stored = await tokenStorage.getRefreshToken();
+
+      if (!active || restoreEpoch !== epochRef.current) {
+        return;
+      }
+
+      if (!stored) {
+        dispatch({ type: "SIGNED_OUT" });
+        return;
+      }
+
+      const accessToken = await refreshAccessToken();
+
+      if (!active || restoreEpoch !== epochRef.current || !accessToken) {
+        return;
+      }
+
+      try {
+        const response = await requestWithAuth<CurrentUserResponse>(
+          "/api/v1/auth/me",
+        );
+
+        if (
+          active &&
+          restoreEpoch === epochRef.current &&
+          response.user
+        ) {
+          dispatch({ type: "USER_RESTORED", user: response.user });
+        }
+      } catch {
+        // Keep a valid session if profile loading has a transient network error.
+        // The next cold start will retry the same authenticated profile request.
+      }
+    }
+
+    void restore();
+
+    return () => {
+      active = false;
+    };
+  }, [refreshAccessToken, requestWithAuth]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

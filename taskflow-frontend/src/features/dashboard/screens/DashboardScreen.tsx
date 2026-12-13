@@ -267,9 +267,9 @@ export function DashboardScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { summary, status, refresh, cancel } = useDashboardSummary();
-  const name = state.user?.displayName ?? state.user?.email ?? "";
+  const displayName = state.user?.displayName?.trim() ?? "";
   const email = state.user?.email ?? "";
-  const initial = name.trim().charAt(0) || "T";
+  const initial = Array.from(displayName)[0] ?? "";
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const openTasks = useCallback(() => {
@@ -393,7 +393,9 @@ export function DashboardScreen() {
                 testID="dashboard-greeting"
                 style={[styles.title, textDirectionStyle(isRtl)]}
               >
-                {name ? t("dashboard.greeting", { name }) : t("auth.home.welcome")}
+                {displayName
+                  ? t("dashboard.greeting", { name: displayName })
+                  : t("auth.home.welcome")}
               </Text>
               <Text style={[styles.subtitle, textDirectionStyle(isRtl)]}>
                 {t("auth.home.subtitle")}
@@ -508,20 +510,23 @@ export function DashboardScreen() {
               {t("more.account.title")}
             </Text>
             <View style={[styles.menuIdentity, rowDirectionStyle(isRtl)]}>
-              <View
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                style={styles.avatar}
-              >
-                <Text style={styles.avatarText}>{initial}</Text>
-              </View>
+              {displayName ? (
+                <View
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID="home-account-avatar"
+                  style={styles.avatar}
+                >
+                  <Text style={styles.avatarText}>{initial}</Text>
+                </View>
+              ) : null}
               <View style={styles.menuIdentityText}>
-                {name ? (
+                {displayName ? (
                   <Text
                     testID="home-menu-signed-in-as"
                     style={[styles.name, textDirectionStyle(isRtl)]}
                   >
-                    {t("auth.home.signedInAs", { name })}
+                    {t("auth.home.signedInAs", { name: displayName })}
                   </Text>
                 ) : null}
                 {email ? (

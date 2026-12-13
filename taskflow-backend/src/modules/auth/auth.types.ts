@@ -30,6 +30,10 @@ export interface LoginResponse {
   user: UserDto;
 }
 
+export interface CurrentUserResponse {
+  user: UserDto;
+}
+
 export interface RefreshResponse {
   accessToken: string;
   refreshToken: string;

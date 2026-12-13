@@ -18,8 +18,8 @@ function makeApp(now: () => number) {
   return app;
 }
 
-describe("task mutation rate limit", () => {
-  it("sets the approved per-user budget", () => {
+describe("optional task mutation rate-limit helper", () => {
+  it("exposes its fixed-window defaults", () => {
     expect(TASK_MUTATION_LIMIT).toBe(60);
     expect(TASK_MUTATION_WINDOW_MS).toBe(60_000);
   });

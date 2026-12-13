@@ -108,6 +108,13 @@ const searchSchema = z
         message: `Search query must be at most ${SEARCH_MAX_CODE_POINTS} characters`,
       });
     }
+
+    if (value.length > 0 && canonicalizeText(value).length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Search query must contain searchable characters",
+      });
+    }
   });
 
 const sortTokens = [
@@ -174,11 +181,27 @@ export const listTasksQuerySchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.dueDate && (value.dueFrom || value.dueTo)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "dueDate cannot be combined with dueFrom or dueTo",
+        path: ["dueDate"],
+      });
+    }
+
     if (value.dueFrom && value.dueTo && value.dueFrom > value.dueTo) {
       ctx.addIssue({
         code: "custom",
         message: "dueFrom must not be after dueTo",
         path: ["dueFrom"],
+      });
+    }
+
+    if (value.today === true && value.overdue === true) {
+      ctx.addIssue({
+        code: "custom",
+        message: "today and overdue filters cannot be combined",
+        path: ["overdue"],
       });
     }
   })

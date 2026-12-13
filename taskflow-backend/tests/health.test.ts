@@ -9,6 +9,24 @@ vi.mock("../src/db/prisma", () => ({
   pingDatabase: pingDatabaseMock,
 }));
 
+// The health tests exercise health and not-found behavior. Keep unrelated
+// feature routers inert so this suite does not require the generated Prisma
+// client just to import the full application tree.
+vi.mock("../src/modules/auth/auth.routes", () => ({
+  authRouter: (_request: unknown, _response: unknown, next: () => void) => next(),
+}));
+vi.mock("../src/modules/categories/categories.routes", () => ({
+  categoriesRouter: (_request: unknown, _response: unknown, next: () => void) =>
+    next(),
+}));
+vi.mock("../src/modules/tasks/tasks.routes", () => ({
+  tasksRouter: (_request: unknown, _response: unknown, next: () => void) => next(),
+}));
+vi.mock("../src/modules/dashboard/dashboard.routes", () => ({
+  dashboardRouter: (_request: unknown, _response: unknown, next: () => void) =>
+    next(),
+}));
+
 import { createApp } from "../src/app";
 
 describe("GET /health", () => {

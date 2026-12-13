@@ -93,18 +93,18 @@ export function AppBottomNavigation() {
               accessibilityLabel={t(destination.label)}
               accessibilityState={{ selected }}
               testID={`app-tab-${destination.key}`}
-              onPress={() => router.push(destination.href)}
+              onPress={() => {
+                if (!selected) {
+                  router.navigate(destination.href);
+                }
+              }}
               style={({ pressed }) => [
                 styles.tab,
-                pressed && styles.tabPressed,
+                selected && styles.tabSelected,
+                pressed && !selected && styles.tabPressed,
               ]}
             >
-              <View
-                style={[
-                  styles.iconContainer,
-                  selected && styles.iconContainerSelected,
-                ]}
-              >
+              <View style={styles.iconContainer}>
                 <Icon
                   name={destination.icon}
                   color={selected ? styles.activeIcon.color : styles.inactiveIcon.color}
@@ -153,7 +153,11 @@ function createStyles(colors: ColorTokens) {
       justifyContent: "center",
       gap: spacing.xxs,
       paddingVertical: spacing.xs,
-      borderRadius: radii.md,
+      borderRadius: radii.lg,
+      borderCurve: "continuous",
+    },
+    tabSelected: {
+      backgroundColor: colors.primarySoft,
     },
     tabPressed: {
       opacity: 0.72,
@@ -164,9 +168,6 @@ function createStyles(colors: ColorTokens) {
       alignItems: "center",
       justifyContent: "center",
       borderRadius: radii.pill,
-    },
-    iconContainerSelected: {
-      backgroundColor: colors.primarySoft,
     },
     activeIcon: {
       color: colors.primary,
@@ -181,7 +182,7 @@ function createStyles(colors: ColorTokens) {
       textAlign: "center",
     },
     tabLabelSelected: {
-      color: colors.primary,
+      color: colors.foreground,
       fontWeight: "700",
     },
     fab: {

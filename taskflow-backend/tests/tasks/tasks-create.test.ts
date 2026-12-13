@@ -182,11 +182,11 @@ describe("POST /api/v1/tasks", () => {
     expect(count).toBe(0);
   });
 
-  it("caps active tasks at 10,000 and applies the cap to restore", async () => {
+  it("does not enforce a per-user active task cap for create or restore", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const trashed = await createTestTask({
       userId: user.id,
-      title: "Trashed slot",
+      title: "Trashed task",
       deletedAt: new Date("2026-12-01T00:00:00.000Z"),
     });
 
@@ -197,39 +197,19 @@ describe("POST /api/v1/tasks", () => {
       })),
     });
 
-    const deniedCreate = await postTask({ title: "Over the cap" }, user.id);
-    expect(deniedCreate.status).toBe(409);
-    expect(deniedCreate.body.error.code).toBe("TASK_LIMIT_REACHED");
+    const created = await postTask({ title: "Beyond prior cap" }, user.id);
+    expect(created.status).toBe(201);
+    expect(created.body.title).toBe("Beyond prior cap");
 
-    const alreadyActive = await prisma.task.findFirstOrThrow({
-      where: { userId: user.id, deletedAt: null },
-    });
-    expect((await request(app)
-      .post(`/api/v1/trash/tasks/${alreadyActive.id}/restore`)
-      .set("Authorization", authHeaderFor(user.id))).status).toBe(200);
-
-    await prisma.task.update({
-      where: { id: alreadyActive.id },
-      data: { deletedAt: new Date(), updatedAt: new Date() },
-    });
-    const allowedCreate = await postTask({ title: "Uses freed slot" }, user.id);
-    expect(allowedCreate.status).toBe(201);
-
-    const deniedRestore = await request(app)
+    const restored = await request(app)
       .post(`/api/v1/trash/tasks/${trashed.id}/restore`)
       .set("Authorization", authHeaderFor(user.id));
-    expect(deniedRestore.status).toBe(409);
-    expect(deniedRestore.body.error.code).toBe("TASK_LIMIT_REACHED");
+    expect(restored.status).toBe(200);
+    expect(restored.body.deletedAt).toBeNull();
 
-    await prisma.task.update({
-      where: { id: allowedCreate.body.id },
-      data: { deletedAt: new Date(), updatedAt: new Date() },
-    });
-    const allowedRestore = await request(app)
-      .post(`/api/v1/trash/tasks/${trashed.id}/restore`)
-      .set("Authorization", authHeaderFor(user.id));
-    expect(allowedRestore.status).toBe(200);
-    expect(allowedRestore.body.deletedAt).toBeNull();
+    await expect(
+      prisma.task.count({ where: { userId: user.id, deletedAt: null } }),
+    ).resolves.toBe(10_002);
   });
 
   it("enforces the completion invariant at the database level", async () => {

@@ -8,6 +8,7 @@ import {
 
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { TasksScreen } from "../../src/features/tasks/screens/TasksScreen";
+import { ApiError } from "../../src/lib/api-error";
 import type {
   Task,
   TaskListResponse,
@@ -96,6 +97,48 @@ beforeEach(() => {
 });
 
 describe("TasksScreen", () => {
+  it("keeps search visible and opens filters with Apply and Reset actions", async () => {
+    mockApi.list.mockResolvedValue(page([]));
+
+    await renderScreen();
+
+    await waitFor(() => expect(screen.getByTestId("tasks-list")).toBeTruthy());
+    expect(screen.getByTestId("tasks-search")).toBeTruthy();
+    expect(screen.queryByTestId("tasks-status-TODO")).toBeNull();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+
+    expect(screen.getByTestId("tasks-status-TODO")).toBeTruthy();
+    expect(screen.getByTestId("tasks-priority-URGENT")).toBeTruthy();
+    expect(screen.getByTestId("tasks-sort")).toBeTruthy();
+    expect(screen.getByTestId("tasks-filter-apply")).toBeTruthy();
+    expect(screen.getByTestId("tasks-filter-reset")).toBeTruthy();
+  });
+
+  it("applies filter drafts only after Apply and shows the active count", async () => {
+    mockApi.list.mockResolvedValue(page([]));
+
+    await renderScreen();
+    await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
+    mockApi.list.mockClear();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.press(screen.getByTestId("tasks-status-DONE"));
+    await fireEvent.press(screen.getByTestId("tasks-priority-HIGH"));
+
+    expect(mockApi.list).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+
+    await waitFor(() =>
+      expect(mockApi.list).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "DONE", priority: "HIGH" }),
+        expect.anything(),
+      ),
+    );
+    expect(screen.getByTestId("tasks-filter-count-value").props.children).toBe(2);
+  });
+
   it("shows loading and then the populated list", async () => {
     const pending = deferred<TaskListResponse>();
     mockApi.list.mockReturnValueOnce(pending.promise);
@@ -186,7 +229,37 @@ describe("TasksScreen", () => {
     });
   });
 
-  it("refetches when a status filter is selected", async () => {
+  it("shows a retryable validation error when a non-empty query canonicalizes to empty", async () => {
+    mockApi.list
+      .mockResolvedValueOnce(page([task("task-1", "Existing task")]))
+      .mockRejectedValueOnce(
+        new ApiError(
+          400,
+          "VALIDATION_ERROR",
+          "Search query must contain searchable characters",
+        ),
+      )
+      .mockResolvedValueOnce(page([]));
+
+    await renderScreen();
+    await waitFor(() => expect(screen.getByText("Existing task")).toBeTruthy());
+
+    await fireEvent.changeText(screen.getByTestId("tasks-search"), "\u064B");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+
+    await waitFor(() => expect(screen.getByTestId("tasks-error")).toBeTruthy());
+    expect(mockApi.list).toHaveBeenLastCalledWith(
+      expect.objectContaining({ q: "\u064B", page: 1, pageSize: 20 }),
+      expect.anything(),
+    );
+
+    await fireEvent.press(screen.getByTestId("tasks-error-retry"));
+    await waitFor(() => expect(screen.getByTestId("tasks-no-results")).toBeTruthy());
+  });
+
+  it("applies a status filter only after the user confirms it", async () => {
     mockApi.list.mockResolvedValue(page([]));
 
     await renderScreen();
@@ -195,7 +268,12 @@ describe("TasksScreen", () => {
     mockApi.list.mockClear();
     mockApi.list.mockResolvedValue(page([]));
 
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
     await fireEvent.press(screen.getByTestId("tasks-status-DONE"));
+
+    expect(mockApi.list).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
@@ -205,7 +283,7 @@ describe("TasksScreen", () => {
     );
   });
 
-  it("allows today and overdue filters to intersect", async () => {
+  it("keeps today and overdue mutually exclusive in the applied filters", async () => {
     mockApi.list.mockResolvedValue(page([]));
 
     await renderScreen();
@@ -216,22 +294,21 @@ describe("TasksScreen", () => {
 
     await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
     await fireEvent.press(screen.getByTestId("tasks-filter-today"));
-
-    await waitFor(() =>
-      expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ today: true, overdue: undefined }),
-        expect.anything(),
-      ),
-    );
-
-    mockApi.list.mockClear();
-    mockApi.list.mockResolvedValue(page([]));
-
     await fireEvent.press(screen.getByTestId("tasks-filter-overdue"));
 
+    expect(mockApi.list).not.toHaveBeenCalled();
+    expect(screen.getByTestId("tasks-filter-today").props.accessibilityState).toEqual({
+      selected: false,
+    });
+    expect(screen.getByTestId("tasks-filter-overdue").props.accessibilityState).toEqual({
+      selected: true,
+    });
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ overdue: true, today: true }),
+        expect.objectContaining({ overdue: true, today: undefined }),
         expect.anything(),
       ),
     );
@@ -249,6 +326,9 @@ describe("TasksScreen", () => {
     mockApi.list.mockClear();
 
     await fireEvent.press(screen.getByTestId("tasks-filter-category-cat-1"));
+    expect(mockApi.list).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
@@ -302,7 +382,7 @@ describe("TasksScreen", () => {
     );
   });
 
-  it("sends exact due dates and both date-range bounds from the filter controls", async () => {
+  it("applies an exact due date or an inclusive date range from the filter sheet", async () => {
     mockApi.list.mockResolvedValue(page([]));
 
     await renderScreen();
@@ -315,6 +395,7 @@ describe("TasksScreen", () => {
       screen.getByTestId("tasks-filter-dueDate"),
       "1405/09/21",
     );
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
@@ -324,36 +405,56 @@ describe("TasksScreen", () => {
     );
 
     mockApi.list.mockClear();
-
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.changeText(
+      screen.getByTestId("tasks-filter-dueDate"),
+      "",
+    );
     await fireEvent.changeText(
       screen.getByTestId("tasks-filter-dueFrom"),
       "1405/09/10",
     );
-    await waitFor(() =>
-      expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({
-          dueDate: "2026-12-12",
-          dueFrom: "2026-12-01",
-        }),
-        expect.anything(),
-      ),
-    );
-
-    mockApi.list.mockClear();
     await fireEvent.changeText(
       screen.getByTestId("tasks-filter-dueTo"),
       "1405/10/10",
     );
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
         expect.objectContaining({
-          dueDate: "2026-12-12",
+          dueDate: undefined,
           dueFrom: "2026-12-01",
           dueTo: "2026-12-31",
         }),
         expect.anything(),
       ),
     );
+  });
+
+  it("rejects an exact due date combined with a date range before querying", async () => {
+    mockApi.list.mockResolvedValue(page([]));
+
+    await renderScreen();
+    await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
+    mockApi.list.mockClear();
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+
+    await fireEvent.changeText(
+      screen.getByTestId("tasks-filter-dueDate"),
+      "1405/09/21",
+    );
+    await fireEvent.changeText(
+      screen.getByTestId("tasks-filter-dueFrom"),
+      "1405/09/10",
+    );
+
+    expect(screen.getByTestId("tasks-filter-date-error")).toBeTruthy();
+    expect(screen.getByTestId("tasks-filter-apply").props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+    expect(mockApi.list).not.toHaveBeenCalled();
   });
 
   it("shows an inline error without querying an invalid due date", async () => {
@@ -426,21 +527,26 @@ describe("TasksScreen", () => {
     expect(router?.push).toHaveBeenCalledWith("/(app)/tasks/trash");
   });
 
-  it("clears all filters through the clear action", async () => {
+  it("resets all applied filters from the filter sheet", async () => {
     mockApi.list.mockResolvedValue(page([]));
 
     await renderScreen();
-
     await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
 
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
     await fireEvent.press(screen.getByTestId("tasks-status-TODO"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
-    await waitFor(() => expect(screen.getByTestId("tasks-clear-filters")).toBeTruthy());
+    await waitFor(() =>
+      expect(mockApi.list).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "TODO" }),
+        expect.anything(),
+      ),
+    );
 
     mockApi.list.mockClear();
-    mockApi.list.mockResolvedValue(page([]));
-
-    await fireEvent.press(screen.getByTestId("tasks-clear-filters"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-reset"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
@@ -448,5 +554,6 @@ describe("TasksScreen", () => {
         expect.anything(),
       ),
     );
+    expect(screen.queryByTestId("tasks-filter-count")).toBeNull();
   });
 });

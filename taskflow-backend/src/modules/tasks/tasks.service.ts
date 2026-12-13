@@ -29,10 +29,6 @@ function categoryNotFound(): HttpError {
   return new HttpError(404, "Category not found", "NOT_FOUND");
 }
 
-function taskLimitReached(): HttpError {
-  return new HttpError(409, "Active task limit reached", "TASK_LIMIT_REACHED");
-}
-
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
@@ -200,10 +196,6 @@ export async function createTask(
 
   if (result.status === "category_not_found") {
     throw categoryNotFound();
-  }
-
-  if (result.status === "limit_reached") {
-    throw taskLimitReached();
   }
 
   return toTaskDto(result.task);
@@ -384,10 +376,6 @@ export async function restoreTask(
 
   if (result === "not_found") {
     throw taskNotFound();
-  }
-
-  if (result === "limit_reached") {
-    throw taskLimitReached();
   }
 
   const restored = await findActiveTaskById(userId, taskId);
