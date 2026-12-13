@@ -2,10 +2,6 @@ import crypto from "node:crypto";
 
 import { env } from "../../config/env";
 import { prisma } from "../../db/prisma";
-import {
-  RefreshTokenRevokedReason,
-  SessionRevokedReason,
-} from "../../generated/prisma/client";
 import type { User, UserSession } from "../../generated/prisma/client";
 import { signAccessToken } from "./access-token";
 import type { AuthAudit } from "./auth.audit";
@@ -17,20 +13,27 @@ import {
   findRefreshTokenByHash,
   findUserByEmail,
   findUserById,
+  lockAuthOperation,
   lockRefreshTokenByHash,
   lockSession,
   lockSessionAndUser,
   lockUserForUpdate,
+  lockUserSessions,
   markReuseDetected,
   markTokenRotated,
   revokeExpiredStateActiveTokens,
+  revokeOtherSessionsAndTokens,
   revokeSession,
   revokeSessionTokens,
   revokeToken,
   touchSession,
   updatePasswordHashIfUnchanged,
 } from "./auth.repository";
-import type { LoginInput, RegisterInput } from "./auth.schemas";
+import type {
+  LoginInput,
+  PasswordChangeInput,
+  RegisterInput,
+} from "./auth.schemas";
 import type { RequestMetadata } from "./auth.types";
 import {
   DUMMY_PASSWORD_HASH,
@@ -65,12 +68,22 @@ export type RefreshOutcome =
   | { kind: "invalid" }
   | { kind: "reuse" };
 
+export type PasswordChangeOutcome =
+  | { kind: "changed" }
+  | { kind: "invalidCurrentPassword" }
+  | { kind: "unauthorized" };
+
 export interface AuthService {
   register(input: RegisterInput): Promise<User>;
   getCurrentUser(userId: string): Promise<User | null>;
   login(input: LoginInput & RequestMetadata): Promise<LoginOutcome>;
   refresh(rawToken: string, metadata: RequestMetadata): Promise<RefreshOutcome>;
   logout(userId: string, sessionId: string): Promise<void>;
+  changePassword(
+    userId: string,
+    sessionId: string,
+    input: PasswordChangeInput,
+  ): Promise<PasswordChangeOutcome>;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -142,6 +155,7 @@ export function createAuthService(
       const device = input.device;
 
       const outcome = await prisma.$transaction(async (tx) => {
+        await lockAuthOperation(tx, user.id);
         const locked = await lockUserForUpdate(tx, user.id);
 
         if (!locked || !locked.isActive) {
@@ -214,6 +228,7 @@ export function createAuthService(
       }
 
       const outcome = await prisma.$transaction(async (tx) => {
+        await lockAuthOperation(tx, discovery.userId);
         const locked = await lockSessionAndUser(
           tx,
           discovery.sessionId,
@@ -253,18 +268,14 @@ export function createAuthService(
         }
 
         if (token.expiresAt.getTime() <= now.getTime()) {
-          await revokeToken(tx, token.id, RefreshTokenRevokedReason.EXPIRED);
+          await revokeToken(tx, token.id, "EXPIRED");
           return { kind: "invalid" as const };
         }
 
         if (token.usedAt || token.revokedAt || token.replacedByTokenId) {
           await markReuseDetected(tx, token.id);
-          await revokeSessionTokens(
-            tx,
-            token.sessionId,
-            RefreshTokenRevokedReason.REUSE_DETECTED,
-          );
-          await revokeSession(tx, token.sessionId, SessionRevokedReason.REUSE_DETECTED);
+          await revokeSessionTokens(tx, token.sessionId, "REUSE_DETECTED");
+          await revokeSession(tx, token.sessionId, "REUSE_DETECTED");
 
           return {
             kind: "reuse" as const,
@@ -341,13 +352,67 @@ export function createAuthService(
           return;
         }
 
-        await revokeSession(tx, sessionId, SessionRevokedReason.LOGOUT);
-        await revokeSessionTokens(
-          tx,
-          sessionId,
-          RefreshTokenRevokedReason.LOGOUT,
-        );
+        await revokeSession(tx, sessionId, "LOGOUT");
+        await revokeSessionTokens(tx, sessionId, "LOGOUT");
       });
+    },
+
+    async changePassword(userId, sessionId, input) {
+      const user = await findUserById(userId);
+
+      if (!user) {
+        return { kind: "unauthorized" };
+      }
+
+      const verifiedPasswordHash = user.passwordHash;
+      const currentPasswordMatches = await password.verify(
+        verifiedPasswordHash,
+        input.currentPassword,
+      );
+
+      if (!currentPasswordMatches) {
+        return { kind: "invalidCurrentPassword" };
+      }
+
+      const newPasswordHash = await password.hash(input.newPassword);
+
+      return prisma.$transaction(
+        async (tx): Promise<PasswordChangeOutcome> => {
+          await lockAuthOperation(tx, userId);
+
+          const sessions = await lockUserSessions(tx, userId);
+
+          if (!sessions.some((session) => session.id === sessionId)) {
+            return { kind: "unauthorized" };
+          }
+
+          const lockedUser = await lockUserForUpdate(tx, userId);
+
+          if (!lockedUser) {
+            return { kind: "unauthorized" };
+          }
+
+          if (lockedUser.passwordHash !== verifiedPasswordHash) {
+            return { kind: "invalidCurrentPassword" };
+          }
+
+          const updated = await updatePasswordHashIfUnchanged(
+            tx,
+            userId,
+            verifiedPasswordHash,
+            newPasswordHash,
+          );
+
+          if (updated !== 1) {
+            return { kind: "invalidCurrentPassword" };
+          }
+
+          await revokeOtherSessionsAndTokens(tx, userId, sessionId);
+
+          return { kind: "changed" };
+        },
+        { isolationLevel: "ReadCommitted" },
+      );
     },
   };
 }

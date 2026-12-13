@@ -12,7 +12,7 @@
 
 > **Authority note.** This document defines the product behavior of the Authentication feature. It is subordinate to the approved main specification in `docs/specification.md`. If this document and the main specification conflict, the main specification wins and this document must be corrected. This document does not replace the main specification and does not restate unrelated Task, Category, Dashboard, or session-management features.
 
-> **Scope note.** The approved main specification defines authentication-related endpoints including password change, password reset, and session listing/revocation. This feature specification covers the core authentication lifecycle only. Password recovery, password change, and advanced session management are treated as separate future features and are out of scope here, subject to the scope confirmation in §2.3.
+> **Scope note.** The approved main specification defines authentication-related endpoints including password change, password reset, and session listing/revocation. This feature specification covers the core authentication lifecycle only. Password recovery, password change, and advanced session management remain outside this core scope as separate feature slices, per §2.3; password change is now specified separately in Feature 05.
 
 ---
 
@@ -99,7 +99,7 @@ Authentication does not define product features outside login/session lifecycle,
 The following are **not** specified by this feature document:
 
 - Password recovery/reset: `POST /auth/password/reset/request` and `POST /auth/password/reset/confirm`, reset-token delivery, reset UX, and reset-specific messages.
-- Password change: `POST /auth/password/change`, including password-policy changes and the user-facing change-password flow.
+- Password change: `POST /auth/password/change`, including its user-facing flow; the separate Feature 05 specification now defines the approved request outcomes and applies the existing password policy.
 - Advanced session management: `GET /sessions`, `DELETE /sessions/:sessionId`, `POST /sessions/revoke-all`, session-list UI, per-device revocation UI, and pagination/cursor behavior.
 - Profile/account settings, email change, account deletion, avatar, and display-name editing after registration.
 - Email verification, social/OAuth/SSO login, multi-factor authentication, biometrics, device trust, CAPTCHA, and account lockout flows.
@@ -110,7 +110,7 @@ The following are **not** specified by this feature document:
 
 ### 2.3 Scope Split Requiring Product-Owner Confirmation
 
-The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not necessarily make them part of this feature. No separate feature specifications exist yet under `docs/features/`.
+The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not make them part of this core Authentication feature. Password change is now specified separately in [`../05-password-change/specification.md`](../05-password-change/specification.md); password reset and session listing/revocation remain separate future slices.
 
 This document therefore treats them as separate future features because:
 
@@ -118,7 +118,7 @@ This document therefore treats them as separate future features because:
 2. The request explicitly asks to keep password recovery and advanced session management out of scope where they are separate features.
 3. Including them here would duplicate future feature specifications and expand this document beyond its approved slice.
 
-**Confirmed (OQ-17):** The Product Owner has confirmed that password change, password reset, and advanced session management are separate future features, not part of this Authentication feature. The main specification’s endpoint contracts for those flows remain unchanged; only their authentication-side revocation effects are dependencies here.
+**Confirmed (OQ-17):** The Product Owner confirmed that password change, password reset, and advanced session management are separate features, not part of this core Authentication feature. Password change is now covered by the standalone Feature 05 specification; password reset and advanced session management remain future slices. The main specification’s endpoint contracts remain authoritative; only their authentication-side revocation effects are dependencies here.
 
 Authentication still defines the **revocation effects** that those future flows depend on:
 
@@ -1043,7 +1043,7 @@ The following ambiguities were found in the approved specification or arise from
 | ID | Question | Why it matters | Decision / proposed handling | Status / blocking |
 |---|---|---|---|---|
 | OQ-01 | Does successful registration return only a user, or also tokens/session (auto-login)? What status/body? | Defines the registration contract and client flow. | **Decided:** `201 { user }`, no auto-login; registration creates no session or tokens. | **Resolved.** |
-| OQ-02 | What status/code is returned for a duplicate email? | User-facing error and client handling; approved error table has no email-conflict code. | **Decided:** `409 EMAIL_TAKEN`, identical for case variants; added to main spec §2.7. | **Resolved.** |
+| OQ-02 | What status/code is returned for a duplicate email? | User-facing error and client handling; approved error table has no email-conflict code. | **Decided:** `409 EMAIL_TA error table has no email-conflict code. | **Decided:** `409 EMAIL_TAKEN`, identical for case variants; added to main spec §2.7. | **Resolved.** |
 | OQ-03 | What status/code/message is returned for invalid login credentials? Must unknown email and wrong password be indistinguishable? | Login error contract and account-enumeration protection. | **Decided:** `401 INVALID_CREDENTIALS`; identical for unknown email and wrong password; dummy hash verification for unknown email. | **Resolved.** |
 | OQ-04 | What status/code is returned for an inactive user at login? | Login failure contract. | **Decided:** the same `401 INVALID_CREDENTIALS` as OQ-03; do not disclose account state. | **Resolved.** |
 | OQ-05 | What is the password policy (minimum length, complexity, maximum, breach checks)? | Validation and security; affects registration and future password change/reset. | **Decided:** 12–128 characters; Unicode allowed; no composition rules; no rotation; no trimming/alteration; breached-password screening deferred. | **Resolved.** |

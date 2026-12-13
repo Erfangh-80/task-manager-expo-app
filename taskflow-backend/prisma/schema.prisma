@@ -1,8 +1,5 @@
-// TaskFlow database schema.
-//
-// Intentionally contains no models yet. Product models are added only after the
-// specification is approved for implementation. The datasource connection URL is
-// supplied by prisma.config.ts so that credentials never live in this file.
+// TaskFlow PostgreSQL schema. The datasource connection URL is supplied by
+// prisma.config.ts so that credentials never live in this file.
 
 datasource db {
   provider = "postgresql"

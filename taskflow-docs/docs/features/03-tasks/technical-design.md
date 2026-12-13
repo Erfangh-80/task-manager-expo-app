@@ -913,7 +913,7 @@ mission. No database operation was performed during the 2026-12-12 reconciliatio
 - New public task-list integration assertions cover AND-combinations of search/status/priority/category/date and a literal backslash search. The existing task-create integration assertion was updated to enforce the main-spec out-of-scope rule against a per-user active-task cap; task mutation routes no longer mount a per-user rate limiter. These PostgreSQL-backed assertions were **not run**.
 - Prisma generation, validation, and backend typecheck remain blocked before `tsc` because the Prisma 7.10.1 schema-engine checksum/binary request to `binaries.prisma.sh` fails TLS (`Client network socket disconnected before secure TLS connection was established`). Node 24 did not resolve the host restriction. The generated client is still absent; no backend build is claimed.
 - No PostgreSQL connection, Docker, safe `TEST_DATABASE_URL`, or `DATABASE_URL` was available for integration/migration/schema-drift checks. A syntactically valid local-only `DATABASE_URL` was supplied only to Prisma validation/typecheck to reach Prisma's engine-download step; no connection or database operation was made. No migration ran.
-- No Android/iOS native build or physical-device check was available. No migration or dependency was added; no Feature 04 source was changed and no Feature 05 was created.
+- No Android/iOS native build or physical-device check was available. No migration or dependency was added, and no Feature 04 source was changed during this Tasks validation. This historical entry predates Feature 05; it is not a statement about the current repository scope.
 
 ### 7.2.5 Product Owner decision reconciliation and validation (2026-12-13)
 

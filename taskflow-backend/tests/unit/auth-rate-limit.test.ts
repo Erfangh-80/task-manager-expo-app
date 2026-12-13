@@ -23,6 +23,10 @@ vi.mock("../../src/modules/auth/auth.controller", () => ({
     response.status(200).json({ refreshed: true }),
   logout: (_request: unknown, response: { status(code: number): { send(): void } }) =>
     response.status(204).send(),
+  changePassword: (
+    _request: unknown,
+    response: { status(code: number): { send(): void } },
+  ) => response.status(204).send(),
 }));
 
 import { authRouter } from "../../src/modules/auth/auth.routes";
@@ -73,6 +77,24 @@ describe("public authentication rate limit", () => {
 
       expect(independentClient.status).toBe(route.status);
     }
+  });
+
+  it("limits authenticated password-change requests per client IP", async () => {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      await request(app)
+        .post("/api/v1/auth/password/change")
+        .set("X-Forwarded-For", "203.0.113.77")
+        .send({ currentPassword: "current value", newPassword: "new value" })
+        .expect(204);
+    }
+
+    const limited = await request(app)
+      .post("/api/v1/auth/password/change")
+      .set("X-Forwarded-For", "203.0.113.77")
+      .send({ currentPassword: "current value", newPassword: "new value" });
+
+    expect(limited.status).toBe(429);
+    expect(limited.body.error.code).toBe("TOO_MANY_REQUESTS");
   });
 
   it("also limits authenticated logout requests per client IP", async () => {
