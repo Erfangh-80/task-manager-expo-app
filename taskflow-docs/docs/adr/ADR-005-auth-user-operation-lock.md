@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Implemented for login, refresh, and password change; PostgreSQL verification pending** |
+| Status | **Implemented for login, refresh, and password change; Prisma void-result fix is covered by unit tests; PostgreSQL concurrency verification pending** |
 | Date | 2026-12-12 |
 | Feature | [`05-password-change`](../features/05-password-change/technical-design.md) |
 | Decision type | Backend concurrency / transaction locking |
@@ -24,10 +24,10 @@ Use one transaction-scoped, user-specific PostgreSQL advisory lock, derived from
 Acquire the advisory lock with parameterized SQL, for example:
 
 ```sql
-SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0));
+SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0)) IS NULL;
 ```
 
-The lock is held only for the database transaction and is released automatically at commit or rollback. Keep the established row-lock order; the advisory lock is an additional outer serialization mechanism, not a replacement for row ownership checks.
+`pg_advisory_xact_lock` returns PostgreSQL `void`, which Prisma's PostgreSQL adapter cannot deserialize as a query result. The `IS NULL` projection makes the returned column a supported boolean while still evaluating the volatile lock function. The lock is held only for the database transaction and is released automatically at commit or rollback. Keep the established row-lock order; the advisory lock is an additional outer serialization mechanism, not a replacement for row ownership checks.
 
 Logout remains session-row-only because it never waits on the user row. It can serialize on its session row without introducing a user/session lock cycle.
 
@@ -56,4 +56,6 @@ Logout remains session-row-only because it never waits on the user row. It can s
 
 ## Implementation status
 
-`src/modules/auth/auth.repository.ts` acquires the UUID-scoped transaction advisory lock and locks user sessions in deterministic ID order. `src/modules/auth/auth.service.ts` acquires the same advisory lock in login, refresh, and password change; Password Change then locks sessions before the user row and commits the password/revocation writes at `READ COMMITTED`. Unit coverage passes, including repository SQL-shape and service lock-order checks. The PostgreSQL integration tests for concurrent login/refresh and rollback are present but **not executed** because the verified loopback test database is unavailable in this environment; see the [Feature 05 Technical Design validation status](../features/05-password-change/technical-design.md).
+`src/modules/auth/auth.repository.ts` acquires the UUID-scoped transaction advisory lock through a boolean projection (`pg_advisory_xact_lock(...) IS NULL`), avoiding Prisma deserialization of the underlying `void` result without changing the function, key, transaction scope, or service call order. `src/modules/auth/auth.service.ts` acquires the same lock in login, refresh, and password change; Password Change then locks sessions before the user row and commits the password/revocation writes at `READ COMMITTED`.
+
+The repository SQL-shape unit test was run RED because the query selected the direct `void` result, then passed after the boolean wrapper; the reported Prisma deserialization error itself was not reproduced against PostgreSQL in this workspace. The full backend unit suite passes **32 files / 317 tests**; lint, package typecheck, and build also pass. The static typecheck/build used a generated Prisma Client with `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and a test-only URL, so they do not verify a real schema engine or database. The full PostgreSQL test run stopped in the existing safety guard because `localhost:5433/taskflow_test` was unreachable; **zero integration tests ran and no migration/reset was attempted**. The lock's PostgreSQL concurrency behavior therefore remains unverified in this workspace; see the [Feature 05 Technical Design validation status](../features/05-password-change/technical-design.md).

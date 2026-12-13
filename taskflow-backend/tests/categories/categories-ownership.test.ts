@@ -72,7 +72,7 @@ describe("category ownership isolation", () => {
     expect(stored).toMatchObject({ name: "Secret", color: "#123456" });
   });
 
-  it("never uses 403 for ownership failures", async () => {
+  it("uses 404 for foreign reads and updates, and a no-op 204 for foreign deletes", async () => {
     const owner = await createTestUser({ email: "owner@example.com" });
     const attacker = await createTestUser({ email: "attacker@example.com" });
     const foreign = await createTestCategory({ userId: owner.id, name: "Secret" });
@@ -90,9 +90,12 @@ describe("category ownership isolation", () => {
         .set("Authorization", authHeaderFor(attacker.id)),
     ]);
 
+    expect(responses[0]?.status).toBe(404);
+    expect(responses[1]?.status).toBe(404);
+    expect(responses[2]?.status).toBe(204);
+    expect(responses[2]?.text).toBe("");
     for (const response of responses) {
       expect(response.status).not.toBe(403);
-      expect(response.status).toBe(404);
     }
   });
 

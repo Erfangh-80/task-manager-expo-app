@@ -172,6 +172,25 @@ database. Use `npm run test:unit` for tests that do not require PostgreSQL. The
 health unit suite requires a generated Prisma client. Run `npm run prisma:generate`
 first if it is absent.
 
+### Latest backend validation (2026-12-12)
+
+Executed in this workspace with Node.js **24.24.0**, npm **11.21.3**, and Prisma **7.10.1**:
+
+| Check | Result |
+| --- | --- |
+| `npm run test:unit` | **Passed:** 32 files / 317 tests. |
+| `npm run lint` | **Passed.** |
+| `npm run typecheck` | **Passed.** Prisma Client generation and TypeScript checking completed. |
+| `npm run build` | **Passed.** Prisma Client generation and TypeScript build completed. |
+| `npm test` | **Blocked before tests:** the global safety check could not verify `localhost:5433/taskflow_test`; no migration or reset was attempted and zero tests ran. |
+
+For the static typecheck/build runs, `DATABASE_URL` was set only to the checked-in
+local `taskflow_test` URL and `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` was used
+because Prisma's schema-engine download is unavailable in this environment.
+These checks do not verify Prisma's real schema engine, PostgreSQL connectivity,
+migrations, or database-backed behavior. The PostgreSQL integration suite remains
+unverified until the safety guard can verify the dedicated loopback test database.
+
 ## Structure
 
 ```

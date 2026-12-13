@@ -213,10 +213,14 @@ describe("PATCH /api/v1/categories/:categoryId", () => {
     expect(response.body.name).toBe("Shared");
   });
 
-  it("ignores client-supplied identity and generated fields", async () => {
+  it("rejects client-supplied identity and generated fields without mutation", async () => {
     const owner = await createTestUser({ email: "owner@example.com" });
     const attacker = await createTestUser({ email: "attacker@example.com" });
-    const category = await createTestCategory({ userId: owner.id, name: "Work" });
+    const category = await createTestCategory({
+      userId: owner.id,
+      name: "Work",
+      color: "#0F766E",
+    });
 
     const response = await patchCategory(owner.id, category.id, {
       name: "Renamed",
@@ -225,17 +229,19 @@ describe("PATCH /api/v1/categories/:categoryId", () => {
       id: "11111111-1111-4111-8111-111111111111",
     });
 
-    expect(response.status).toBe(200);
-    expect(response.body.id).toBe(category.id);
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe("VALIDATION_ERROR");
 
     const stored = await prisma.category.findUnique({
       where: { id: category.id },
     });
 
     expect(stored).toMatchObject({
+      id: category.id,
       userId: owner.id,
-      name: "Renamed",
-      nameKey: "renamed",
+      name: "Work",
+      nameKey: "work",
+      color: "#0F766E",
     });
   });
 });

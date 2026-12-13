@@ -12,6 +12,7 @@ import { listCategoryTasks } from "../../src/modules/categories/categories.servi
 
 const ownerId = "11111111-1111-4111-8111-111111111111";
 const categoryId = "22222222-2222-4222-8222-222222222222";
+const personalCategoryId = "44444444-4444-4444-8444-444444444444";
 const taskId = "33333333-3333-4333-8333-333333333333";
 
 beforeEach(() => {
@@ -31,7 +32,16 @@ beforeEach(() => {
         createdAt: new Date("2026-12-10T12:00:00.000Z"),
         updatedAt: new Date("2026-12-11T12:00:00.000Z"),
         deletedAt: null,
-        taskCategories: [{ category: { id: categoryId, name: "Work", color: null } }],
+        taskCategories: [
+          { category: { id: categoryId, name: "Work", color: null } },
+          {
+            category: {
+              id: personalCategoryId,
+              name: "Personal",
+              color: "#123456",
+            },
+          },
+        ],
       },
     ],
     page: 1,
@@ -48,7 +58,11 @@ describe("category-scoped task preview", () => {
           expect.objectContaining({
             id: taskId,
             title: "Prepare review",
-            categories: [{ id: categoryId, name: "Work", color: null }],
+            categoryIds: [personalCategoryId, categoryId],
+            categories: [
+              { id: personalCategoryId, name: "Personal", color: "#123456" },
+              { id: categoryId, name: "Work", color: null },
+            ],
           }),
         ],
         page: 1,

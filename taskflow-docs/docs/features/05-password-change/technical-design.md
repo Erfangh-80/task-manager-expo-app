@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Feature | `05-password-change` |
-| Status | **Source implementation complete; unit/web checks pass; Prisma, PostgreSQL integration, and native validation pending** |
+| Status | **Source implementation complete; unit/web checks and backend static typecheck/build pass; PostgreSQL integration and native validation pending** |
 | Approved requirements | [`specification.md`](specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Main contract | [`docs/specification.md`](../../specification.md) |
@@ -178,8 +178,13 @@ Required final checks, with versions and exact results recorded after execution:
 
 **Blocked / not run:**
 
-- `prisma generate`, Prisma validation, backend package typecheck/build, and generated-client-dependent compilation are blocked because the Prisma schema-engine checksum request to `binaries.prisma.sh` failed during TLS connection setup. `src/generated/prisma/client` therefore remains absent; direct `tsc --noEmit` reports that missing module and dependent implicit-type errors. The earlier `TS2345` on the `it.each` callback at `tests/unit/password-change-route.test.ts:101` was fixed by using named table entries; the route suite passes **9/9**, and no `TS2345` remains in direct compilation output. No Prisma model or migration was added.
+- At the time of this earlier validation, `prisma generate`, Prisma validation, backend package typecheck/build, and generated-client-dependent compilation were blocked because the Prisma schema-engine checksum request to `binaries.prisma.sh` failed during TLS connection setup. The generated client was unavailable then, so direct `tsc --noEmit` reported the missing module and dependent implicit-type errors. A later static-generation/typecheck/build follow-up is recorded below; it does not establish real Prisma schema-engine or PostgreSQL validation. The earlier `TS2345` on the `it.each` callback at `tests/unit/password-change-route.test.ts:101` was fixed by using named table entries; the route suite passed **9/9**. No Prisma model or migration was added.
 - The PostgreSQL integration suite now covers success, wrong-current and unchanged-password no-op, authentication, ownership isolation, rollback on token-revocation failure, current/other session effects, and concurrent refresh/login. It was **not run**: the safety-checked test target `localhost:5433/taskflow_test` could not be verified, and the test harness correctly attempted no migration or reset. Docker, `psql`, `pg_isready`, and a PostgreSQL listener were absent.
 - Android/iOS native builds and device/password-manager verification were **not run**: `adb`, Android SDK environment variables, and `xcodebuild` were unavailable. Expo web export is not native validation.
 
-The same limitations are summarized in the final task report.
+### Latest backend lock-fix follow-up (2026-12-12)
+
+- The repository SQL-shape TDD regression was RED because it selected the advisory lock's `void` result directly, then GREEN after changing only the selected expression to `pg_advisory_xact_lock(...) IS NULL`. The reported Prisma error was not reproduced against PostgreSQL in this workspace. The UUID-scoped transaction lock and login/refresh/password-change acquisition order are unchanged.
+- Backend unit tests pass **32 files / 317 tests**; lint, package typecheck, and build pass under Node **24.24.0**. Static generation/typecheck/build used Prisma Client 7.10.1, `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`, and the local `taskflow_test` URL. No database connection was made by these checks.
+- The full `npm test` run stopped in global setup because `localhost:5433/taskflow_test` could not be verified. Zero tests ran; the existing guard attempted no migration or reset. Concurrent refresh/login/password-change behavior against PostgreSQL remains unverified.
+- The generated Prisma Client and TypeScript outputs are static-check evidence only; Prisma schema validation and PostgreSQL-backed behavior remain pending. Native Android/iOS and device/password-manager validation also remain not run.

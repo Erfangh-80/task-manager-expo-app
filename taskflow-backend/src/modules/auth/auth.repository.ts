@@ -30,8 +30,11 @@ export async function lockAuthOperation(
   tx: Prisma.TransactionClient,
   userId: string,
 ): Promise<void> {
+  // The advisory-lock function returns PostgreSQL `void`, which Prisma's pg
+  // adapter cannot deserialize. Test its nullness so the query returns a
+  // supported boolean while still evaluating the transaction-scoped lock.
   await tx.$queryRaw`
-    SELECT pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 0))
+    SELECT pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 0)) IS NULL
   `;
 }
 

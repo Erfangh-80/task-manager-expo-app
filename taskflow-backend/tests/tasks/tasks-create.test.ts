@@ -238,7 +238,7 @@ describe("POST /api/v1/tasks", () => {
     ).rejects.toBeTruthy();
   });
 
-  it("allows category deletion to remove assignments without deleting tasks", async () => {
+  it("permanently deletes tasks assigned to a deleted category", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({
       userId: user.id,
@@ -246,7 +246,7 @@ describe("POST /api/v1/tasks", () => {
     });
     const task = await createTestTask({
       userId: user.id,
-      title: "Keep me",
+      title: "Delete with category",
       categoryIds: [category.id],
     });
 
@@ -256,12 +256,9 @@ describe("POST /api/v1/tasks", () => {
 
     expect(response.status).toBe(204);
 
-    const storedTask = await prisma.task.findUnique({ where: { id: task.id } });
-    const assignments = await prisma.taskCategory.count({
-      where: { taskId: task.id },
-    });
-    expect(storedTask).not.toBeNull();
-    expect(storedTask?.deletedAt).toBeNull();
-    expect(assignments).toBe(0);
+    await expect(
+      prisma.task.findUnique({ where: { id: task.id } }),
+    ).resolves.toBeNull();
+    expect(await prisma.taskCategory.count({ where: { taskId: task.id } })).toBe(0);
   });
 });

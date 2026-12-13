@@ -216,7 +216,7 @@ describe("POST /api/v1/trash/tasks/:taskId/restore", () => {
     ).toBe(404);
   });
 
-  it("preserves the task when a category is deleted while trashed", async () => {
+  it("cannot restore a task permanently deleted with its category", async () => {
     const user = await createTestUser({ email: "owner@example.com" });
     const category = await createTestCategory({
       userId: user.id,
@@ -228,14 +228,18 @@ describe("POST /api/v1/trash/tasks/:taskId/restore", () => {
       deletedAt: new Date(),
     });
 
-    await request(app)
+    const deletedCategory = await request(app)
       .delete(`/api/v1/categories/${category.id}`)
       .set("Authorization", authHeaderFor(user.id));
+    expect(deletedCategory.status).toBe(204);
+    await expect(
+      prisma.task.findUnique({ where: { id: task.id } }),
+    ).resolves.toBeNull();
 
     const response = await restore(user.id, task.id);
 
-    expect(response.status).toBe(200);
-    expect(response.body.categoryIds).toEqual([]);
-    expect(await prisma.task.count({ where: { id: task.id } })).toBe(1);
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe("NOT_FOUND");
+    expect(await prisma.task.count({ where: { id: task.id } })).toBe(0);
   });
 });

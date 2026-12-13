@@ -9,7 +9,7 @@
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Authentication design | [`docs/features/01-authentication/technical-design.md`](../01-authentication/technical-design.md) |
-| Implementation status | Category CRUD/search/pagination, distinct active+Trash counts, category task preview, transactional task hard-delete cascade, canonicalization, frontend confirmation/review flows, and database constraints exist in source. The latest full backend unit suite passes **29 files / 266 tests**; the full frontend suite passes **39 suites / 239 tests**, with frontend lint, typecheck, and web export passing. PostgreSQL integration and backend typecheck/build remain unverified because the disposable database and generated Prisma Client are unavailable. |
+| Implementation status | Category CRUD/search/pagination, distinct active+Trash counts, category task preview, transactional task hard-delete cascade, canonicalization, frontend confirmation/review flows, and database constraints exist in source. The latest backend unit suite passes **32 files / 317 tests**; backend lint, package typecheck, and build pass. The prior full frontend suite passed **39 suites / 239 tests**, with frontend lint, typecheck, and web export passing. PostgreSQL integration remains unverified because the safety-checked local `taskflow_test` database is unavailable. |
 | Design scope | Category CRUD, canonicalization, ownership, distinct active+Trash counts, authenticated read-only task preview, transactional permanent task/category deletion, and Persian-first list/form/confirmation/review screens. |
 | Last reconciled | 2026-12-12 (as-built status and validation reconciliation) |
 
@@ -195,12 +195,12 @@ flowchart LR
 | Area | Current implementation | Verification status / limitation |
 |---|---|---|
 | Authentication dependency | Reuses the existing auth middleware, access-token contract, `AuthProvider`, and error envelope. | Auth validation is tracked in the architecture document; no separate category auth flow is introduced. |
-| Categories schema | `Category` model, canonicalization function/trigger, uniqueness constraints, and migrations exist. | Prisma generation failed on an engine-download TLS disconnect; Prisma/database validation and migration status remain unverified. |
-| Category API | Authenticated list/search/pagination with counts, create/detail/update, paginated task preview, and transactional category/task hard-delete routes exist. | Category route/repository unit coverage passes within the latest backend suite; PostgreSQL-backed integration behavior was not run because no disposable database was verified. |
+| Categories schema | `Category` model, canonicalization function/trigger, uniqueness constraints, and migrations exist. | Prisma Client 7.10.1 generation, package typecheck, and build passed using `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and the local test-only URL. This does not verify Prisma's real schema engine, database validation, or migration status. |
+| Category API | Authenticated list/search/pagination with counts, create/detail/update, paginated task preview, and transactional category/task hard-delete routes exist. | The full backend unit suite passes **32 files / 317 tests** and lint/typecheck/build pass. Integration assertions now reflect the approved contracts (foreign DELETE is a no-op 204; PATCH rejects identity/generated fields; preview category summaries sort by name then ID; category deletion permanently removes active and trashed assigned tasks). PostgreSQL-backed integration behavior was not run because the test-database safety guard could not verify `taskflow_test`. |
 | Category frontend | Authenticated Categories destination, themed list/count, create/edit, exact-count permanent-delete confirmation, review preview, loading/empty/error states exist. | Category UI coverage passes within the latest frontend Jest suite; frontend typecheck, lint, and Expo web export pass. Native/device runtime verification is not implied. |
 | `task_categories` | Created by the Tasks migration with same-owner composite FKs; task deletion cascades all join associations. Category deletion explicitly hard-deletes affected tasks transactionally. | PostgreSQL constraint/cascade behavior was not integration-tested in this mission. |
 | Product decisions | Latest explicit requirements supersede `OQ-CAT-07` and `OQ-CAT-08`; remaining implementation details follow the current decision/specification status. | Do not treat historical OQ recommendations as authority over the approved delete/count/preview contract. |
-| Dashboard | No Dashboard implementation is included in this Categories feature. | Dashboard is a separate, implemented Feature 04; its PostgreSQL integration, backend typecheck/build, and native/device validation remain unverified. |
+| Dashboard | No Dashboard implementation is included in this Categories feature. | Dashboard is a separate, implemented Feature 04; backend package typecheck/build passed in the latest static checks, while PostgreSQL integration and native/device validation remain unverified. |
 
 ### 1.7 Technical assumptions
 
@@ -1445,7 +1445,7 @@ The plan follows the `tdd` Skill: write a failing test at a public seam, impleme
 
 ### 7.1 Planned implementation order (historical baseline)
 
-The sequence below is retained as the original implementation plan; the API, frontend, and database source now exist. Open-OQ choices were implemented provisionally and are not approved. PostgreSQL integration and backend typecheck remain unverified as recorded in §1.6.
+The sequence below is retained as the original implementation plan; the API, frontend, and database source now exist. Open-OQ choices were implemented provisionally and are not approved. PostgreSQL integration remains unverified; package typecheck/build have since passed as static checks, with limitations recorded in §1.6.
 
 1. Before finalizing or changing contracts for the six remaining Blocking OQs (`OQ-CAT-02`–`OQ-CAT-06`, `OQ-CAT-09`), record their decisions; existing code for those contracts remains provisional.
 2. Add the Prisma `Category` model and User relation.
