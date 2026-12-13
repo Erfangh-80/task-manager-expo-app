@@ -29,6 +29,7 @@ interface AuthContextValue {
   login(input: LoginInput): Promise<void>;
   register(input: RegisterInput): Promise<void>;
   logout(): Promise<void>;
+  clearLocalSession(): Promise<void>;
   refreshAccessToken(): Promise<string | null>;
   requestWithAuth<T>(path: string, init?: RequestInit): Promise<T>;
 }
@@ -157,6 +158,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }, [clearLocal]);
 
+  const clearLocalSession = useCallback(() => clearLocal(), [clearLocal]);
+
   const requestWithAuth = useCallback(
     async <T,>(path: string, init: RequestInit = {}): Promise<T> => {
       let token = accessTokenRef.current;
@@ -258,10 +261,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
       login,
       register,
       logout,
+      clearLocalSession,
       refreshAccessToken,
       requestWithAuth,
     }),
-    [state, login, register, logout, refreshAccessToken, requestWithAuth],
+    [state, login, register, logout, clearLocalSession, refreshAccessToken, requestWithAuth],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

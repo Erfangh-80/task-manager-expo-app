@@ -110,17 +110,17 @@ The following are **not** specified by this feature document:
 
 ### 2.3 Scope Split Requiring Product-Owner Confirmation
 
-The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not make them part of this core Authentication feature. Password change is now specified separately in [`../05-password-change/specification.md`](../05-password-change/specification.md); password reset and session listing/revocation remain separate future slices.
+The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not make them part of this core Authentication feature. Password change is specified separately in [`../05-password-change/specification.md`](../05-password-change/specification.md); password reset/recovery is deferred in Feature 06, and session listing/revocation is implemented as the approved Feature 06 session-management slice.
 
-This document therefore treats them as separate future features because:
+This document therefore treats them as separate feature slices because:
 
 1. The requested Authentication scope covers registration, login, token lifecycle, rotation/reuse detection, logout, and auth-related session behavior.
 2. The request explicitly asks to keep password recovery and advanced session management out of scope where they are separate features.
-3. Including them here would duplicate future feature specifications and expand this document beyond its approved slice.
+3. Including them here would duplicate their standalone feature specifications and expand this document beyond its approved slice.
 
-**Confirmed (OQ-17):** The Product Owner confirmed that password change, password reset, and advanced session management are separate features, not part of this core Authentication feature. Password change is now covered by the standalone Feature 05 specification; password reset and advanced session management remain future slices. The main specification’s endpoint contracts remain authoritative; only their authentication-side revocation effects are dependencies here.
+**Confirmed (OQ-17):** The Product Owner confirmed that password change, password reset, and advanced session management are separate features, not part of this core Authentication feature. Password change is covered by the standalone Feature 05 specification; approved session listing/revocation is implemented under Feature 06, while password recovery remains deferred pending delivery and token-lifecycle decisions. The main specification’s endpoint contracts remain authoritative; only their authentication-side revocation effects are dependencies here.
 
-Authentication still defines the **revocation effects** that those future flows depend on:
+Authentication still defines the **revocation effects** that those separate flows depend on:
 
 - Password change must revoke all other sessions and their refresh tokens with reason `PASSWORD_CHANGE`, while keeping the current session valid (main spec §2.2).
 - Password reset must revoke all sessions and refresh tokens with reason `PASSWORD_RESET` (main spec §2.2).
@@ -358,10 +358,10 @@ The approved enums are authoritative (main spec §1.1). Authentication uses them
 | Event | Session reason | Refresh-token reason | Notes |
 |---|---|---|---|
 | Logout | `LOGOUT` | `LOGOUT` | Current session only. |
-| Explicit session revocation (future feature) | `REVOKE` | `REVOKE` | Endpoint out of scope; effect defined by main spec. |
-| Revoke-all (future feature) | `REVOKE_ALL` | `REVOKE_ALL` | Current session excluded (locked decision). |
-| Password change (future feature) | `PASSWORD_CHANGE` | `PASSWORD_CHANGE` | Other sessions only; current remains. |
-| Password reset (future feature) | `PASSWORD_RESET` | `PASSWORD_RESET` | All sessions. |
+| Explicit session revocation (Feature 06) | `REVOKE` | `REVOKE` | Implemented outside core Authentication; effect defined by main spec. |
+| Revoke-all (Feature 06) | `REVOKE_ALL` | `REVOKE_ALL` | Implemented separately; current session excluded (locked decision). |
+| Password change (Feature 05) | `PASSWORD_CHANGE` | `PASSWORD_CHANGE` | Implemented separately; other sessions only; current remains. |
+| Password reset/recovery (Feature 06; deferred) | `PASSWORD_RESET` | `PASSWORD_RESET` | All sessions after delivery and token-lifecycle decisions are approved. |
 | Reuse detected | `REUSE_DETECTED` | `REUSE_DETECTED` | Affected family/session. |
 | Administrative action | `ADMIN` | `ADMIN` | No admin flow is defined in MVP. |
 | Refresh-token expiry | No approved session revocation event | `EXPIRED` | The approved spec marks expired state-active **refresh tokens** as `EXPIRED` (`main spec §1.4`). It does not explicitly authorize mutating a session row or recording an `EXPIRED` session revocation solely because the session expired (see §10.6, OQ-23). |
@@ -846,7 +846,7 @@ These are **not specified here** and must not be treated as implemented by this 
 - `DELETE /api/v1/sessions/:sessionId`
 - `POST /api/v1/sessions/revoke-all`
 
-Their approval status in the main spec is unchanged. Their authentication-side effects are described only as dependencies in §2.3 and §10.4.
+The core Authentication feature does not implement these separate flows. Their approved contracts and feature status are tracked in the main specification and, for password recovery/session management, [`../06-account-security-management/specification.md`](../06-account-security-management/specification.md). Authentication-side revocation effects remain dependencies in §2.3 and §10.4; Feature 06 explicitly blocks recovery delivery/token lifecycle until Product Owner approval.
 
 ---
 
@@ -1058,7 +1058,7 @@ The following ambiguities were found in the approved specification or arise from
 | OQ-14 | What is the logout success status/body, retry policy, and idempotency behavior? | Client local-clearing behavior and network-failure handling. | Proposed `204`; client clears locally regardless. | Before logout completion. |
 | OQ-15 | What validation applies to `deviceId`, `label`, `platform`, `appVersion`? | Request validation and session metadata. | Platform enum `ios/android/unknown`; other lengths/formats need approval. | Before strict validation. |
 | OQ-16 | What code is returned when refresh is attempted for a revoked or expired session (not token reuse)? | Client branching. | **Decided:** `401 INVALID_REFRESH_TOKEN`; record the revocation reason server-side; do not use `SESSION_COMPROMISED` unless reuse is detected. | **Resolved.** |
-| OQ-17 | Are password change, password reset, and advanced session management separate features? | Scope boundary; avoids duplicate specifications. | **Decided:** yes, they are separate future features; their authentication-side revocation effects remain dependencies. | **Resolved.** |
+| OQ-17 | Are password change, password reset, and advanced session management separate features? | Scope boundary; avoids duplicate specifications. | **Decided:** yes, they are separate feature slices; their authentication-side revocation effects remain dependencies. | **Resolved.** |
 | OQ-18 | Is any grace/idempotency allowed for a lost refresh response, or is strict reuse detection final? | False-positive session revocation risk. | Approved spec is strict; no grace is added without approval. | Before production hardening. |
 | OQ-19 | When is `refresh_token_revoked_reason.ROTATED` used, given rotation must not set `revoked_at`/`revoked_reason`? | Enum/schema consistency. | Follow rotation procedure; clarify enum usage. | No — clarification. |
 | OQ-20 | For an inactive user, does an existing unexpired access token remain valid until TTL? What status/code is returned when that user attempts refresh? | Security vs the approved access-token window; determines whether access-token validation must consult user state and what the client does on refresh. | **Decided:** (1) an already-issued access token remains valid until its original `exp`, even after deactivation; access-token validation does not consult user active state; (2) refresh by an inactive user returns `401 INVALID_REFRESH_TOKEN`, issues no new pair, and cannot renew tokens. | **Resolved.** |

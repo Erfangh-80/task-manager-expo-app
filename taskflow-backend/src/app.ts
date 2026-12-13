@@ -10,6 +10,7 @@ import { authRouter } from "./modules/auth/auth.routes";
 import { categoriesRouter } from "./modules/categories/categories.routes";
 import { tasksRouter } from "./modules/tasks/tasks.routes";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes";
+import { sessionsRouter } from "./modules/sessions/sessions.routes";
 
 export function createApp(): Express {
   const app = express();
@@ -23,6 +24,7 @@ export function createApp(): Express {
 
   app.use("/health", healthRouter);
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1", sessionsRouter);
   app.use("/api/v1/categories", categoriesRouter);
   app.use("/api/v1/dashboard", dashboardRouter);
   app.use("/api/v1", tasksRouter);

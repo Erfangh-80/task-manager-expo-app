@@ -189,6 +189,12 @@ export function MoreScreen() {
             testID="more-change-password"
           />
           <SubmitButton
+            label={t("more.sessions")}
+            onPress={() => router.push("/(app)/more/sessions")}
+            variant="secondary"
+            testID="more-sessions"
+          />
+          <SubmitButton
             label={t("more.logout")}
             onPress={() => void logout()}
             variant="secondary"
