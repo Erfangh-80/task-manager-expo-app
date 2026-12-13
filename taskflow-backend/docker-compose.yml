@@ -5,17 +5,18 @@ services:
     image: postgres:16-alpine
     container_name: taskflow-postgres
     restart: unless-stopped
+    # Host networking makes PostgreSQL report a loopback server address to the
+    # guarded integration-test connection instead of a Docker bridge address.
+    network_mode: host
+    command: ["postgres", "-c", "listen_addresses=127.0.0.1", "-c", "port=5433"]
     environment:
       POSTGRES_USER: taskflow
       POSTGRES_PASSWORD: taskflow_dev_password
       POSTGRES_DB: taskflow
-    ports:
-      # Host port 5433 avoids clashing with a local PostgreSQL on 5432.
-      - "5433:5432"
     volumes:
       - taskflow_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U taskflow -d taskflow"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5433 -U taskflow -d taskflow"]
       interval: 5s
       timeout: 5s
       retries: 10
