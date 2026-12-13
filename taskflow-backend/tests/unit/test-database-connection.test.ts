@@ -37,11 +37,48 @@ describe("verifyTestDatabaseConnection", () => {
     expect(probe.end).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a target whose live server address is not loopback", async () => {
+  it.each([
+    "127.0.0.1/32",
+    "127.0.0.1",
+    "::1/128",
+    "::1",
+    "127.42.0.9/32",
+    "0:0:0:0:0:0:0:1/128",
+  ])("accepts valid loopback server address %s", async (serverAddress) => {
     const probe = createProbe();
     probe.connect.mockResolvedValue(undefined);
     probe.query.mockResolvedValue({
-      rows: [{ ...VERIFIED_IDENTITY, serverAddress: "203.0.113.10" }],
+      rows: [{ ...VERIFIED_IDENTITY, serverAddress }],
+    });
+    probe.end.mockResolvedValue(undefined);
+
+    await expect(
+      verifyTestDatabaseConnection(TEST_DATABASE_URL, () => probe),
+    ).resolves.toBeUndefined();
+    expect(probe.end).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "172.22.0.2/32",
+    "172.22.0.2",
+    "10.0.0.5/32",
+    "192.168.1.10/32",
+    "203.0.113.10/32",
+    "2001:db8::1/128",
+    "127.0.0.1/31",
+    "127.0.0.1/33",
+    "127.0.0.1/not-a-prefix",
+    "127.0.0.1/32/extra",
+    "127.0.0.1//32",
+    "127.0.0.1/",
+    "127.0.0.1/032",
+    "not-an-ip/32",
+    "",
+  ])("rejects non-loopback or malformed server address %s", async (serverAddress) => {
+    const probe = createProbe();
+    probe.connect.mockResolvedValue(undefined);
+    probe.query.mockResolvedValue({
+      rows: [{ ...VERIFIED_IDENTITY, serverAddress }],
     });
     probe.end.mockResolvedValue(undefined);
 

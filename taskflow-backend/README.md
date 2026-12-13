@@ -101,11 +101,8 @@ failures.
 # Start the local database (host port 5433)
 docker compose up -d postgres
 
-# Stop it, keeping data
+# Stop it, keeping the existing named data volume
 docker compose down
-
-# Stop it and delete the data volume (destructive)
-docker compose down -v
 ```
 
 Connection string used by the example environment:
@@ -132,23 +129,48 @@ postgresql://taskflow:taskflow_dev_password@localhost:5433/taskflow?schema=publi
 | `npm run db:up` / `db:down` | Start/stop PostgreSQL via Docker Compose |
 | `npm run db:check` | Verify PostgreSQL connectivity |
 
-### Integration-test database safety
+### Local PostgreSQL and integration-test database safety
 
-The test runner resolves `TEST_DATABASE_URL` (or its checked-in local default); it
-never inherits the runtime `DATABASE_URL`. Before migration, and again before
-each destructive reset, guards require a PostgreSQL URL on `localhost`/loopback,
-an explicit port, a database ending in `_test`, and the `public` schema. The live
-connection must report the expected database, role, schema, and loopback server
-address, and Prisma's `DATABASE_URL` must exactly match the verified test URL.
+The Compose PostgreSQL service uses host networking and binds PostgreSQL to
+`127.0.0.1:5433`. It intentionally has no `ports` mapping: with host networking,
+the database listens directly on the host's loopback interface. This makes
+`inet_server_addr()` report a loopback address instead of a Docker bridge address
+(such as `172.22.0.2/32`), which the integration-test safety guard must reject.
+The existing `taskflow_postgres_data` named volume is retained so the development
+and test databases persist across container recreation. **Do not run
+`docker compose down -v`; it deletes that data volume.**
 
-Docker Compose creates only the development database `taskflow`, not
-`taskflow_test`. Provision a separate local test database before running
-`npm test` or `npm run test:integration`; no migration or reset should run
-against the development database. Compatibility with a Docker-published
-PostgreSQL server is unverified because its reported server address may not be
-loopback. The unit test config does not run database setup; the health suite
-currently cannot load without a generated Prisma client, so a nonzero unit-test
-exit may reflect that missing build prerequisite rather than a database issue.
+The main runtime database is `taskflow`; the dedicated integration-test database
+is `taskflow_test`. Compose initializes only `taskflow` on a fresh volume, so
+provision `taskflow_test` separately. The test runner resolves `TEST_DATABASE_URL`
+(or its checked-in local default,
+`postgresql://taskflow:taskflow_dev_password@localhost:5433/taskflow_test?schema=public`)
+and never inherits the runtime `DATABASE_URL`. Never use `taskflow` for
+integration tests.
+
+Before migrations, and again before every destructive reset, the guard validates
+the PostgreSQL URL protocol, loopback host, explicit port, `_test` database name,
+`public` schema, exact database and role identity, and loopback server address.
+Prisma's `DATABASE_URL` must exactly match the verified test URL. PostgreSQL may
+format its server address with a CIDR suffix, such as `127.0.0.1/32` or
+`::1/128`; the guard accepts bare loopback IPs and valid full-host prefixes only.
+Malformed addresses, private/remote addresses, and Docker bridge addresses remain
+rejected. A failed identity check stops before migration or reset.
+
+Verify the target before integration testing:
+
+```sh
+psql 'postgresql://taskflow:taskflow_dev_password@127.0.0.1:5433/taskflow_test'  \
+  -c 'SELECT current_database(), current_user, current_schema(), inet_server_addr()::text;'
+```
+
+Expected identity: database `taskflow_test`, role `taskflow`, schema `public`,
+and server address `127.0.0.1/32` (or another accepted loopback address). Then
+run `npm run test:integration`; its global setup verifies identity before running
+`prisma migrate deploy`, and integration tests reset only the verified test
+database. Use `npm run test:unit` for tests that do not require PostgreSQL. The
+health unit suite requires a generated Prisma client. Run `npm run prisma:generate`
+first if it is absent.
 
 ## Structure
 

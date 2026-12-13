@@ -185,16 +185,31 @@ function isLoopbackAddress(address: string | null): boolean {
     return false;
   }
 
-  const normalized = address.toLowerCase();
+  const addressParts = address.toLowerCase().split("/");
+  const host = addressParts[0];
 
-  if (isIP(normalized) === 4) {
-    return normalized.startsWith("127.");
+  if (!host || addressParts.length > 2) {
+    return false;
   }
 
-  return (
-    isIP(normalized) === 6 &&
-    (normalized === "::1" || normalized === "0:0:0:0:0:0:0:1")
-  );
+  const prefix = addressParts[1];
+  const ipVersion = isIP(host);
+
+  if (ipVersion === 0) {
+    return false;
+  }
+
+  const fullHostPrefix = ipVersion === 4 ? "32" : "128";
+
+  if (prefix !== undefined && prefix !== fullHostPrefix) {
+    return false;
+  }
+
+  if (ipVersion === 4) {
+    return host.startsWith("127.");
+  }
+
+  return host === "::1" || host === "0:0:0:0:0:0:0:1";
 }
 
 export function assertTestDatabaseIdentity(
