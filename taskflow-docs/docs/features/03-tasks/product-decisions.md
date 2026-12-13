@@ -6,7 +6,7 @@
 | Status | **7 Product Owner approvals cover 8 OQ items; 7 questions remain open; task quotas and task-specific mutation rate limiting are out of scope** |
 | Source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
-| Architecture context | [`docs/architecture/system-architecture.md`](../../system-architecture.md) |
+| Architecture context | [`docs/architecture/system-architecture.md`](../../architecture/system-architecture.md) |
 | Dependencies | [`02-categories/product-decisions.md`](../02-categories/product-decisions.md), [`01-authentication/product-decisions.md`](../01-authentication/product-decisions.md) |
 | Decision owner | Product Owner |
 | Technical design | [`technical-design.md`](technical-design.md) |

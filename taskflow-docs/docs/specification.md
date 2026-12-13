@@ -272,14 +272,14 @@ Rules: a task's normal DELETE is a soft delete to Trash and preserves every cate
 | GET | `/auth/me` | Yes | none | Returns `{ user }` with the same `UserDto` shape as login/registration. Used after cold-start refresh to restore authenticated identity because refresh intentionally returns tokens only; does not create or rotate a session. Missing user → `401 UNAUTHORIZED`. |
 | POST | `/auth/refresh` | No (refresh token in body) | `{ refreshToken }` | Rotates token in locked transaction. Returns `{ accessToken, refreshToken }`. Revoked/expired session (non-reuse) or inactive user → `401 INVALID_REFRESH_TOKEN` (decided OQ-16, OQ-20). On success, client atomically replaces SecureStore refresh token. On 401, client clears local tokens and requires re-auth. |
 | POST | `/auth/logout` | Yes | none | Revokes current session refresh tokens (`LOGOUT`). Client clears SecureStore refresh token and in-memory access token. Access token remains valid until TTL. |
-| POST | `/auth/password/change` | Yes | `{ currentPassword, newPassword }` | Revokes all other sessions; current session remains. Other access tokens valid until TTL. |
+| POST | `/auth/password/change` | Yes | `{ currentPassword, newPassword }` | `204` empty body. Wrong current password → `400 INVALID_CURRENT_PASSWORD`; an identical current/new password → `400 VALIDATION_ERROR` with no mutation. Atomically updates the password and revokes all other unrevoked sessions and their state-active refresh tokens with `PASSWORD_CHANGE`; current session remains. Other access tokens remain valid until TTL. Detailed slice: Feature 05 Password Change. |
 | POST | `/auth/password/reset/request` | No | `{ email }` | Starts reset flow; generic success response. |
 | POST | `/auth/password/reset/confirm` | No | `{ token, newPassword }` | Resets password, revokes all sessions/refresh tokens. Existing access tokens valid until TTL. Clients must re-auth after refresh fails/TTL. |
 | GET | `/sessions` | Yes | Query: `status=active` (default), `status=revoked`, or `status=all`; also `limit` and `cursor` per §2.3. | Returns the paginated session list defined in §2.3. |
 | DELETE | `/sessions/:sessionId` | Yes | none | Revokes target session refresh tokens. If current session, same semantics as logout; client should clear local tokens. |
 | POST | `/sessions/revoke-all` | Yes | none | Revokes all active sessions except current session and their refresh tokens. Returns `{ revokedCount }`. Current session remains valid. |
 
-Password change/reset and session listing/revocation endpoints above are separate feature slices from core authentication (decided OQ-17). Their contracts remain as specified here; their authentication-side revocation effects are documented in the Authentication feature specification.
+Password change/reset and session listing/revocation endpoints above are separate feature slices from core authentication (decided OQ-17). Password change is specified in [`features/05-password-change/specification.md`](features/05-password-change/specification.md); password reset and session listing/revocation remain separate future slices. Authentication-side revocation dependencies remain documented in the Authentication feature specification.
 
 #### 2.2.1 Login response shape (decided OQ-12)
 
@@ -410,6 +410,7 @@ Task response:
 | VALIDATION_ERROR | 400 | Schema/format/enum/date/timezone/UUID validation failure |
 | UNAUTHORIZED | 401 | Missing/invalid/expired access token |
 | INVALID_CREDENTIALS | 401 | Login credentials rejected; identical response for unknown email, wrong password, and inactive user (decided OQ-03, OQ-04) |
+| INVALID_CURRENT_PASSWORD | 400 | Authenticated password-change request has an incorrect `currentPassword`; the bearer session remains valid (Feature 05 decision) |
 | INVALID_REFRESH_TOKEN | 401 | Missing/unknown/expired/revoked refresh token; a revoked or expired session on a non-reuse refresh attempt (decided OQ-16); or an inactive user on refresh (decided OQ-20) |
 | SESSION_COMPROMISED | 401 | Refresh reuse detected; session/family revoked |
 | FORBIDDEN | 403 | Not allowed; ownership normally mapped to 404 |

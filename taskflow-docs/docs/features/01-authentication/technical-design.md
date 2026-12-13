@@ -25,7 +25,7 @@ Authentication is a short-lived **access JWT** plus a long-lived **opaque refres
 - The access token is a JWT signed with HS256, valid for at most 15 minutes, containing only `sub`, `sid`, `iat`, and `exp`.
 - The refresh token is a 256-bit random opaque value. The server stores only `HMAC-SHA256(server_secret, raw_token)`.
 - A session has an absolute 30-day lifetime from login. Refresh tokens expire at session expiry. Rotation never extends the session.
-- Refresh rotation is serialized by PostgreSQL row locks and a partial unique index that permits one state-active refresh token per session.
+- Refresh rotation is serialized by the per-user transaction advisory lock, PostgreSQL row locks, and a partial unique index that permits one state-active refresh token per session; login and Feature 05 Password Change share the advisory-lock constraint.
 - Reuse of a used, revoked, or replaced refresh token revokes the affected session/family and returns `401 SESSION_COMPROMISED`.
 - Access-token validation is stateless. It verifies signature and `exp` only. It does not read the database, session revocation state, or user active state.
 - Deactivation follows the approved OQ-20 decision: an unexpired access token remains valid until `exp`; refresh returns `401 INVALID_REFRESH_TOKEN` and issues no new pair.
@@ -89,7 +89,7 @@ If this design conflicts with an approved source, the approved source wins and t
 
 ### 1.2 Out of scope
 
-- Password change, password reset, session listing, single-session revoke, revoke-all, and admin/deactivation endpoints (`OQ-17`).
+- Password change (separately scoped in Feature 05), password reset, session listing, single-session revoke, revoke-all, and admin/deactivation endpoints (`OQ-17`).
 - Full profile editing and task, category, dashboard, and settings features. The minimal current-user read endpoint only restores the existing authenticated `UserDto` contract; it does not add profile mutation or database fields.
 - Cookies, cookie-based sessions, CSRF tokens, and browser session storage.
 - A product-approved rate-limit policy and production abuse infrastructure remain unresolved under `OQ-21`. The current source contains only a provisional per-process, per-route IP limiter; it does not add account lockout or per-identifier limits and does not settle the product decision.
@@ -155,11 +155,11 @@ flowchart LR
 
 | Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. | Backend lint passes. `npm run test:unit -- tests/unit` passes **24 files / 212 tests**. The full `npm run test:unit` run reports **25 files / 239 tests passed and one failed suite** because `tests/health.test.ts` cannot import the missing generated Prisma client; no database-backed suite was run. |
-| Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma generation/typecheck could not run because fetching the schema-engine checksum from `binaries.prisma.sh` failed over TLS. Node is v22.22.3 while the package requires >=24. Prisma validation, migrations, backend typecheck/build, and database behavior remain unverified. |
-| Auth API | Registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. | The mocked-service route test passes and a database-backed `/me` integration test was added but not run because no local PostgreSQL/Docker is available. Backend lint passes; full database-backed behavior is unverified. |
-| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist. | Frontend **34 suites / 221 tests**, typecheck, lint, and Expo web export pass. Native-device verification was not run. |
-| Rate limiting | A provisional per-process fixed-window limiter is now wired to public register/login/refresh routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | The focused Supertest test passes for all three routes, IP isolation, route-specific budgets, and the `429`/`Retry-After` envelope. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
+| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. Login and refresh share the Feature 05 per-user advisory lock where required. | Under Node **24.24.0**, backend lint passes and the full unit suite passes **29 files / 266 tests**. PostgreSQL integration tests were blocked by the test-database safety check; no migration/reset was attempted. |
+| Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma generation, validation, package typecheck/build, and generated-client-dependent direct TypeScript compilation are blocked because the schema-engine checksum request to `binaries.prisma.sh` fails during TLS setup. `src/generated/prisma/client` remains absent. No verified PostgreSQL listener or disposable `taskflow_test` target is available. |
+| Auth API | Core registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. Feature 05 adds its separate protected password-change route without changing the core endpoint scope. | Auth route/schema/service/repository unit tests pass. Feature 05 integration coverage is present but not run because the verified local PostgreSQL target is unavailable. The shared login/refresh/password-change advisory-lock behavior has not been verified against PostgreSQL in this environment. |
+| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist; Feature 05 adds nested More → Account password-change navigation. | Full frontend Jest **39 suites / 239 tests**, TypeScript typecheck, lint, and Expo web export pass under Node **24.24.0**. Android/iOS builds and device/password-manager verification were not run because SDK/toolchains are absent. |
+| Rate limiting | A provisional per-process fixed-window limiter is wired to public register/login/refresh and authenticated logout/password-change routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | Unit tests pass for the public-route and authenticated password-change rate-limit envelopes. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
 | Security audit persistence | Reuse/security events are structured application logs; there is no durable audit table. | `OQ-11` remains open; do not describe logging as durable audit storage. |
 
 This table records source state, not product approval. The decision brief remains authoritative for the 13 decided and 10 open authentication questions.
@@ -1012,8 +1012,11 @@ Rules:
 |---|---|
 | `createUser` | Insert user; unique violation propagates. |
 | `findUserByEmail` | Find with `lower(email) = $1` so the approved functional unique index is used; the canonical lowercase value is the parameter. |
-| `lockUserForUpdate` | `SELECT ... FOR UPDATE` inside login; returns id/is_active/password_hash. |
-| `updatePasswordHashIfUnchanged` | Conditional update for rehash-on-login. |
+| `lockAuthOperation` | Transaction-scoped advisory lock derived from the user UUID; acquired first by login, refresh, and Feature 05 Password Change. |
+| `lockUserForUpdate` | `SELECT ... FOR UPDATE` inside login/password change; returns id/is_active/password_hash. |
+| `lockUserSessions` | Locks all owner sessions in deterministic ID order for Feature 05 Password Change. |
+| `updatePasswordHashIfUnchanged` | Conditional update for rehash-on-login and credential-change stale-hash protection. |
+| `revokeOtherSessionsAndTokens` | In the same transaction, applies `PASSWORD_CHANGE` to every other unrevoked session and state-active refresh token; leaves the current session untouched. |
 | `createSession` | Insert session and return it. |
 | `lockSessionAndUser` | Two statements in fixed order: lock session, then user; returns session + `is_active`. |
 | `touchSession` | Update `last_seen_at`, `updated_at`, `ip_last_seen`, `user_agent`. |
@@ -1033,8 +1036,9 @@ Raw SQL is limited to row locking and the stale-active cleanup. Everything else 
 | Operation | Isolation | Locks | Invariant |
 |---|---|---|---|
 | Register | Default | Unique index | No duplicate email; no second account. |
-| Login | `READ COMMITTED` | User `FOR UPDATE` | No session for an inactive user; session + initial token atomic; rehash update serialized. |
-| Refresh | `READ COMMITTED` | Session → user → token | One success per token; no two state-active tokens; reuse revokes and commits. |
+| Login | `READ COMMITTED` | User advisory lock → user `FOR UPDATE` | No session for an inactive user; session + initial token atomic; rehash update serialized. |
+| Refresh | `READ COMMITTED` | User advisory lock → session → user → token | One success per token; no two state-active tokens; reuse revokes and commits. |
+| Password Change (Feature 05) | `READ COMMITTED` | User advisory lock → all user sessions ordered by ID → user | Password hash and other-session/refresh-token revocation commit atomically; current session excluded. |
 | Logout | `READ COMMITTED` | Session | Idempotent; state-active tokens revoked once. |
 | Reuse detection | Inside refresh transaction | Session + user + token | Revocations commit even though the HTTP response is 401. |
 | Stale cleanup | Inside refresh transaction | Session | Expired state-active rows never block issuance. |
@@ -1046,9 +1050,9 @@ Concurrency expectations:
 - A competing request that finds the session already revoked returns `INVALID_REFRESH_TOKEN` (session check before token reuse).
 - The server does not add a grace window for a lost refresh response. Strict reuse detection is the approved behavior; a lost response can force re-authentication (`OQ-18`).
 
-Any future auth operation that locks a session and a user must use the same **session → user** order as refresh. A future password-change/reset or session-management feature (out of scope here, `OQ-17`) must not lock user → sessions without a documented safe alternative.
+For multi-row auth operations, keep the established **session → user** row-lock order after acquiring the outer per-user transaction advisory lock. Password Change (Feature 05) locks all user sessions in deterministic ID order and then the user row; login, refresh, and password change share the advisory lock so session creation/rotation cannot race the password-change revocation scan. Logout remains session-row-only. The rationale and ordering are recorded in [ADR-005](../../adr/ADR-005-auth-user-operation-lock.md).
 
-**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. The source also has a **provisional** in-process fixed-window limiter keyed by `request.ip` for public register/login/refresh, with separate route budgets of 10 requests per 60 seconds and a `429 TOO_MANY_REQUESTS` response carrying `Retry-After`; it does not lock accounts. This does not resolve `OQ-21`: the threshold is unapproved, the suggested per-identifier component is absent, no shared store is used, Express `trust proxy` is not configured in application source, and trusted-proxy/multi-process deployment behavior has not been validated. CAPTCHA, WAF, and IP reputation are not implemented. Do not describe the feature as production-hardened until `OQ-21` and related production controls are decided and verified.
+**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. The source also has **provisional** in-process fixed-window limiter instances keyed by `request.ip` for public register/login/refresh and authenticated logout/password-change routes. Each route has an independent budget of 10 requests per 60 seconds and returns `429 TOO_MANY_REQUESTS` with `Retry-After`; the limiter does not lock accounts. This does not resolve `OQ-21`: the threshold is unapproved, the suggested per-identifier component is absent, no shared store is used, Express `trust proxy` is not configured in application source, and trusted-proxy/multi-process deployment behavior has not been validated. CAPTCHA, WAF, and IP reputation are not implemented. Do not describe the feature as production-hardened until `OQ-21` and related production controls are decided and verified.
 
 ### 3.11 Cookies and CSRF
 

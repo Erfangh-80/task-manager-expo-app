@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useRouter } from "expo-router";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -63,6 +64,7 @@ export function MoreScreen() {
   const { t, locale, setLocale, isRtl } = useI18n();
   const { mode, setMode } = useTheme();
   const { logout, state } = useAuth();
+  const router = useRouter();
   const displayName = state.user?.displayName?.trim() ?? "";
   const insets = useSafeAreaInsets();
   const styles = useThemedStyles(createStyles);
@@ -180,6 +182,12 @@ export function MoreScreen() {
               {displayName}
             </Text>
           ) : null}
+          <SubmitButton
+            label={t("more.changePassword")}
+            onPress={() => router.push("/(app)/more/change-password")}
+            variant="secondary"
+            testID="more-change-password"
+          />
           <SubmitButton
             label={t("more.logout")}
             onPress={() => void logout()}

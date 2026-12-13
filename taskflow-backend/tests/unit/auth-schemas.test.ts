@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   loginSchema,
   logoutRequestSchema,
+  passwordChangeSchema,
   refreshRequestSchema,
   registerSchema,
 } from "../../src/modules/auth/auth.schemas";
@@ -106,6 +107,28 @@ describe("refresh and logout request schemas", () => {
   it("accepts only an empty logout body", () => {
     expect(logoutRequestSchema.safeParse({}).success).toBe(true);
     expect(logoutRequestSchema.safeParse({ extra: true }).success).toBe(false);
+  });
+});
+
+describe("passwordChangeSchema", () => {
+  it("accepts the approved fields without trimming password values", () => {
+    const input = {
+      currentPassword: " current password  ",
+      newPassword: " new password value ",
+    };
+
+    expect(passwordChangeSchema.parse(input)).toEqual(input);
+  });
+
+  it("rejects a new password equal to the current password", () => {
+    const password = "current password value";
+
+    expect(
+      passwordChangeSchema.safeParse({
+        currentPassword: password,
+        newPassword: password,
+      }).success,
+    ).toBe(false);
   });
 });
 

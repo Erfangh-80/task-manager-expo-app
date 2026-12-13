@@ -94,6 +94,22 @@ export const loginSchema = z
   })
   .strict();
 
+export const passwordChangeSchema = z
+  .object({
+    currentPassword: passwordSchema,
+    newPassword: passwordSchema,
+  })
+  .strict()
+  .superRefine(({ currentPassword, newPassword }, ctx) => {
+    if (currentPassword === newPassword) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["newPassword"],
+        message: "New password must differ from current password",
+      });
+    }
+  });
+
 export const refreshRequestSchema = z
   .object({ refreshToken: z.unknown().optional() })
   .strict()
@@ -103,4 +119,5 @@ export const logoutRequestSchema = z.object({}).strict().default({});
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
 export type DeviceInput = z.infer<typeof deviceSchema>;

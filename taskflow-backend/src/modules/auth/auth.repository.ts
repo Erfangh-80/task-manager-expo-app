@@ -21,6 +21,42 @@ export interface LockedSession {
   revokedAt: Date | null;
 }
 
+/**
+ * Serializes authentication operations that can create or invalidate refresh
+ * capability for one user. The transaction-scoped lock is always acquired
+ * before session or user row locks.
+ */
+export async function lockAuthOperation(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT pg_advisory_xact_lock(hashtextextended(${userId}::uuid::text, 0))
+  `;
+}
+
+export async function lockUserSessions(
+  tx: Prisma.TransactionClient,
+  userId: string,
+): Promise<LockedSession[]> {
+  const rows = await tx.$queryRaw<
+    Array<{ id: string; user_id: string; expires_at: Date; revoked_at: Date | null }>
+  >`
+    SELECT id, user_id, expires_at, revoked_at
+    FROM user_sessions
+    WHERE user_id = ${userId}::uuid
+    ORDER BY id ASC
+    FOR UPDATE
+  `;
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    expiresAt: new Date(row.expires_at),
+    revokedAt: row.revoked_at ? new Date(row.revoked_at) : null,
+  }));
+}
+
 export interface LockedRefreshToken {
   id: string;
   sessionId: string;
@@ -308,6 +344,39 @@ export async function revokeSessionTokens(
   await tx.refreshToken.updateMany({
     where: { sessionId, revokedAt: null },
     data: { revokedAt: new Date(), revokedReason: reason },
+  });
+}
+
+export async function revokeOtherSessionsAndTokens(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  currentSessionId: string,
+  revokedAt = new Date(),
+): Promise<void> {
+  await tx.userSession.updateMany({
+    where: {
+      userId,
+      id: { not: currentSessionId },
+      revokedAt: null,
+    },
+    data: {
+      revokedAt,
+      revokedReason: "PASSWORD_CHANGE",
+    },
+  });
+
+  await tx.refreshToken.updateMany({
+    where: {
+      userId,
+      sessionId: { not: currentSessionId },
+      revokedAt: null,
+      usedAt: null,
+      replacedByTokenId: null,
+    },
+    data: {
+      revokedAt,
+      revokedReason: "PASSWORD_CHANGE",
+    },
   });
 }
 

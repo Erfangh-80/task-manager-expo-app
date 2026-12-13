@@ -18,10 +18,10 @@ function clientAddress(request: Request): string {
 }
 
 /**
- * A small per-process fixed-window limiter for public auth routes. It is keyed
- * only by the network client address; account identifiers and request bodies
- * are never used. Multi-process deployments need a shared store before this
- * can be treated as a distributed limit.
+ * A small per-process fixed-window limiter for auth routes. It is keyed only
+ * by the network client address; account identifiers and request bodies are
+ * never used. Multi-process deployments need a shared store before this can be
+ * treated as a distributed limit.
  */
 export function createAuthRateLimit(
   options: AuthRateLimitOptions = {},

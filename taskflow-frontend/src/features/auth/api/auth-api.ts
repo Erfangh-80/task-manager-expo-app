@@ -2,10 +2,16 @@ import { apiRequest } from "../../../lib/api-client";
 import type {
   LoginInput,
   LoginResponse,
+  PasswordChangeInput,
   RefreshResponse,
   RegisterInput,
   RegisterResponse,
 } from "../types";
+
+type AuthenticatedRequest = <T>(
+  path: string,
+  init?: RequestInit,
+) => Promise<T>;
 
 export const authApi = {
   register(input: RegisterInput): Promise<RegisterResponse> {
@@ -33,6 +39,16 @@ export const authApi = {
     return apiRequest<void>("/api/v1/auth/logout", {
       method: "POST",
       accessToken,
+    });
+  },
+
+  changePassword(
+    input: PasswordChangeInput,
+    requestWithAuth: AuthenticatedRequest,
+  ): Promise<void> {
+    return requestWithAuth<void>("/api/v1/auth/password/change", {
+      method: "POST",
+      body: JSON.stringify(input),
     });
   },
 };

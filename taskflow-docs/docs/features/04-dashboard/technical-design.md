@@ -58,14 +58,13 @@ Runtime: Node.js `24.24.0`, npm `11.21.3` from `/tmp/taskflow-runtime`.
 
 | Project/check | Result |
 |---|---|
-| Frontend `npm test -- --watch=false` | **Passed:** 31 suites / 180 tests, including Dashboard API/screen behavior and Home/auth regression coverage. |
-| Frontend `npm run typecheck` | **Passed:** `tsc --noEmit`. |
-| Frontend `npm run lint` | **Passed:** Expo lint, no reported warnings. |
-| Frontend `npm run build` | **Passed:** Expo web export. This is not a native/device build. |
+| Frontend `npm test -- --runInBand` | **Passed on 2026-12-12:** 39 suites / 239 tests in the full cross-feature suite, including Dashboard API/screen behavior and auth/session-state regressions. |
+| Frontend `npm run typecheck` | **Passed on 2026-12-12:** `tsc --noEmit`. |
+| Frontend `npm run lint` | **Passed on 2026-12-12:** Expo lint, no reported warnings. |
+| Frontend `npm run build` | **Passed on 2026-12-12:** Expo web export, including the Feature 05 nested route. This is not a native/device build. |
+| Backend full unit suite (`vitest run --config vitest.unit.config.mts`) | **Passed on 2026-12-12 with Node 24.24.0:** 29 files / 266 tests, including the Dashboard route suite and health checks. This supersedes the earlier partial run below. |
 | Backend `npm run test:unit -- tests/unit/dashboard-route.test.ts tests/unit/task-dates.test.ts tests/unit/tasks-service-filters.test.ts` | **Passed:** 3 files / 25 tests after the timezone-default refactor. Covers missing auth, token-derived owner despite a conflicting query `userId`, stored-timezone date boundary, absent/invalid timezone fallback, count invariants and active-only filters, DTO/order/20-row query limit, and sanitized error response. |
-| Backend `npm exec vitest -- run --config vitest.unit.config.mts --exclude tests/health.test.ts` | **Passed:** 19 files / 219 tests. |
-| Backend `npm run test:unit` | **Partial / blocked:** 19 files / 219 tests passed, but `tests/health.test.ts` could not load because the ignored generated Prisma module `src/generated/prisma/client` is absent. The health suite ran 0 tests. |
-| Backend `npm run lint` | **Passed:** ESLint. |
+| Backend `npm run lint` | **Passed on 2026-12-12:** ESLint. |
 
 ### Blocked / NOT RUN
 

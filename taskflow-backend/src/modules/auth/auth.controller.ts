@@ -5,6 +5,7 @@ import { toSessionDto, toUserDto } from "./auth.mappers";
 import {
   loginSchema,
   logoutRequestSchema,
+  passwordChangeSchema,
   refreshRequestSchema,
   registerSchema,
 } from "./auth.schemas";
@@ -102,5 +103,34 @@ export const logout: RequestHandler = async (request, response) => {
   }
 
   await authService.logout(auth.userId, auth.sessionId);
+  response.status(204).send();
+};
+
+export const changePassword: RequestHandler = async (request, response) => {
+  const input = passwordChangeSchema.parse(request.body);
+  const auth = request.auth;
+
+  if (!auth) {
+    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+  }
+
+  const outcome = await authService.changePassword(
+    auth.userId,
+    auth.sessionId,
+    input,
+  );
+
+  if (outcome.kind === "unauthorized") {
+    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+  }
+
+  if (outcome.kind === "invalidCurrentPassword") {
+    throw new HttpError(
+      400,
+      "Current password is incorrect",
+      "INVALID_CURRENT_PASSWORD",
+    );
+  }
+
   response.status(204).send();
 };
