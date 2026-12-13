@@ -3,6 +3,7 @@ import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createApp } from "../../src/app";
+import { resetAuthRateLimitBucketsForTests } from "../../src/middleware/auth-rate-limit";
 import {
   PRODUCTION_ARGON2_OPTIONS,
   createPasswordService,
@@ -27,6 +28,8 @@ function login(inputEmail = email, inputPassword = password) {
 }
 
 beforeEach(async () => {
+  // Isolate process-local auth buckets; resetDatabase only clears SQL rows.
+  resetAuthRateLimitBucketsForTests();
   await resetDatabase();
 });
 
