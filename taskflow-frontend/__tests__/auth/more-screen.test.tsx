@@ -55,10 +55,10 @@ describe("MoreScreen preferences", () => {
     await render(<MoreScreen />, { wrapper: Providers });
 
     await fireEvent.press(screen.getByTestId("more-notification-inbox"));
-    expect(router?.push).toHaveBeenCalledWith("/(app)/more/notifications-inbox");
+    expect(router?.push).toHaveBeenCalledWith("/more/notifications-inbox");
 
     await fireEvent.press(screen.getByTestId("more-notification-settings"));
-    expect(router?.push).toHaveBeenCalledWith("/(app)/more/notifications");
+    expect(router?.push).toHaveBeenCalledWith("/more/notifications");
   });
 
   it("exposes accessible language choices and updates the current locale", async () => {
