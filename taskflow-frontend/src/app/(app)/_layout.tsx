@@ -4,11 +4,13 @@ import { View } from "react-native";
 import { AppBottomNavigation } from "../../components/AppBottomNavigation";
 import { LoadingScreen } from "../../components/LoadingScreen";
 import { useAuth } from "../../features/auth/state/AuthProvider";
+import { useNotificationInboxSync } from "../../features/notifications/useNotificationInboxSync";
 import { useTheme } from "../../theme/ThemeProvider";
 
 export default function AppLayout() {
-  const { state } = useAuth();
+  const { state, requestWithAuth } = useAuth();
   const { theme } = useTheme();
+  useNotificationInboxSync(requestWithAuth, state.status === "authenticated");
 
   if (state.status === "restoring") {
     return <LoadingScreen />;

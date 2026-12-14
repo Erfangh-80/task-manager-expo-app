@@ -41,14 +41,15 @@ describe("registerSchema", () => {
     ).toBe(false);
   });
 
-  it("defaults an absent timezone at the service layer, not the schema", () => {
-    const result = registerSchema.parse({
-      email: "user@example.com",
-      password: validPassword,
-      displayName: "User",
-    });
-
-    expect(result.timezone).toBeUndefined();
+  it("rejects timezone because registration does not accept account settings", () => {
+    expect(
+      registerSchema.safeParse({
+        email: "user@example.com",
+        password: validPassword,
+        displayName: "User",
+        timezone: "Europe/Berlin",
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects locale because language preference is app-local", () => {
@@ -93,16 +94,6 @@ describe("registerSchema", () => {
     ).not.toThrow();
   });
 
-  it("rejects an invalid IANA timezone", () => {
-    expect(() =>
-      registerSchema.parse({
-        email: "user@example.com",
-        password: validPassword,
-        displayName: "User",
-        timezone: "Mars/Olympus",
-      }),
-    ).toThrow();
-  });
 });
 
 describe("refresh and logout request schemas", () => {

@@ -9,15 +9,6 @@ function hasControlCharacters(value: string): boolean {
   });
 }
 
-function isValidTimezone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const emailSchema = z
   .string()
   .trim()
@@ -63,11 +54,6 @@ const displayNameSchema = z
     }
   });
 
-const timezoneSchema = z
-  .string()
-  .trim()
-  .refine(isValidTimezone, "Timezone must be a valid IANA timezone");
-
 const deviceSchema = z
   .object({
     deviceId: z.string().max(128, "deviceId must be at most 128 characters").optional(),
@@ -82,7 +68,6 @@ export const registerSchema = z
     email: emailSchema,
     password: passwordSchema,
     displayName: displayNameSchema,
-    timezone: timezoneSchema.optional(),
   })
   .strict();
 

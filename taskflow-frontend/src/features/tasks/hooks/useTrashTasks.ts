@@ -1,6 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { useAuth } from "../../auth/state/AuthProvider";
+import { createNotificationsApi } from "../../notifications/api/notifications-api";
+import { syncTaskReminder } from "../../notifications/reminder-scheduler";
 import { createTasksApi } from "../api/tasks-api";
 import type { Task } from "../types";
 
@@ -20,6 +22,10 @@ export function useTrashTasks() {
   const { requestWithAuth } = useAuth();
   const api = useMemo(
     () => createTasksApi(requestWithAuth),
+    [requestWithAuth],
+  );
+  const notificationsApi = useMemo(
+    () => createNotificationsApi(requestWithAuth),
     [requestWithAuth],
   );
 
@@ -151,7 +157,15 @@ export function useTrashTasks() {
       setRestoreError(null);
 
       try {
-        await api.restore(id);
+        const restoredTask = await api.restore(id);
+        try {
+          const preferences = await notificationsApi.getPreferences();
+          if (preferences) {
+            await syncTaskReminder(restoredTask, preferences);
+          }
+        } catch {
+          // Restoring remains successful if native reminders cannot be updated.
+        }
         replaceItems(itemsRef.current.filter((task) => task.id !== id));
         replaceTotal(Math.max(0, totalRef.current - 1));
         return true;
@@ -162,7 +176,7 @@ export function useTrashTasks() {
         setRestoringId(null);
       }
     },
-    [api, replaceItems, replaceTotal, restoringId],
+    [api, notificationsApi, replaceItems, replaceTotal, restoringId],
   );
 
   return {

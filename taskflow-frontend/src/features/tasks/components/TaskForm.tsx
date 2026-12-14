@@ -15,7 +15,6 @@ import { FormField } from "../../auth/components/FormField";
 import { SubmitButton } from "../../auth/components/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
-import { parseJalaliDateInput } from "../jalali";
 import type { TaskPriority, TaskStatus } from "../types";
 import {
   TASK_DESCRIPTION_MAX_LENGTH,
@@ -23,6 +22,7 @@ import {
   taskDescriptionLength,
   taskTitleLength,
 } from "../validation";
+import { CalendarDatePicker } from "./CalendarDatePicker";
 import { CategoryMultiSelect } from "./CategoryMultiSelect";
 
 const STATUS_OPTIONS: {
@@ -117,7 +117,6 @@ interface TaskFormProps {
   onStatusChange(value: TaskStatus): void;
   onPriorityChange(value: TaskPriority): void;
   onDueDateChange(value: string): void;
-  onDueDateClear(): void;
   onToggleCategory(id: string): void;
   onRetryCategories(): void;
   titleError?: MessageKey | null;
@@ -144,7 +143,6 @@ export function TaskForm({
   onStatusChange,
   onPriorityChange,
   onDueDateChange,
-  onDueDateClear,
   onToggleCategory,
   onRetryCategories,
   titleError,
@@ -159,7 +157,6 @@ export function TaskForm({
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl } = useI18n();
-  const duePreview = parseJalaliDateInput(dueDate.trim());
 
   return (
     <View testID={testID} style={styles.form}>
@@ -247,31 +244,27 @@ export function TaskForm({
         disabled={submitting}
       />
 
-      <FormField
-        label={t("tasks.fields.dueDate")}
-        value={dueDate}
-        onChangeText={onDueDateChange}
-        placeholder={t("tasks.placeholders.dueDate")}
-        helper={
-          duePreview
-            ? t("tasks.helpers.dueDatePreview", { date: duePreview })
-            : t("tasks.helpers.dueDate")
-        }
-        error={dueDateError}
-        testID={`${testID}-dueDate`}
-        autoCapitalize="none"
-        keyboardType="numbers-and-punctuation"
-        ltrInput
-        returnKeyType="done"
-      />
-      {dueDate.trim().length > 0 ? (
-        <SubmitButton
-          label={t("tasks.dueDateClear")}
-          onPress={onDueDateClear}
-          variant="secondary"
-          testID={`${testID}-dueDate-clear`}
+      <View style={styles.group}>
+        <CalendarDatePicker
+          label={t("tasks.fields.dueDate")}
+          value={dueDate}
+          onChange={onDueDateChange}
+          testID={`${testID}-dueDate`}
         />
-      ) : null}
+        <Text style={[styles.helper, textDirectionStyle(isRtl)]}>
+          {t("tasks.helpers.dueDate")}
+        </Text>
+        {dueDateError ? (
+          <Text
+            testID={`${testID}-dueDate-error`}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={[styles.errorText, textDirectionStyle(isRtl)]}
+          >
+            {t(dueDateError)}
+          </Text>
+        ) : null}
+      </View>
 
       <CategoryMultiSelect
         categories={categories}

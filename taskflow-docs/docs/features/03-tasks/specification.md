@@ -10,13 +10,13 @@
 | Dependencies | [`01-authentication`](../01-authentication/specification.md), [`02-categories`](../02-categories/specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
-| Implementation status | Core backend and frontend flows exist. `OQ-TASK-02`–`-07` and `-15`/`-16` are reconciled to the Product Owner decisions; `OQ-TASK-14` remains out of scope. The current frontend keeps search visible and moves advanced filters/sort into a scrollable bottom sheet with draft Apply/Reset and an active count; cold-start profile hydration uses the authenticated `GET /auth/me` contract. Under Node 24.24.0, the latest backend unit suite passed (32 files / 317 tests), and backend lint, typecheck, and build passed. Typecheck/build used a local test-only URL and `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`, so these are static checks, not real Prisma-engine/database verification. The full backend `npm test` stopped in global setup because the safety guard could not verify `localhost:5433/taskflow_test`; no tests ran and no migration/reset was attempted. The prior frontend Jest run passed 35 suites / 224 tests, with lint, typecheck, and Expo web export also passing. Prisma validation, PostgreSQL integration, and physical-device verification remain unverified. See `technical-design.md` for exact evidence and limits. |
+| Implementation status | Core backend and frontend flows exist. `OQ-TASK-02`–`-07` and `-15`/`-16` are reconciled to Product Owner decisions; `OQ-TASK-14` remains out of scope. Current UI has a localized calendar picker, advanced-filter Apply/Reset sheet, and task-reminder synchronization through the Notifications module (main spec §4.1); `OQ-TASK-11` remains open pending explicit product choice. Cold-start profile hydration uses `GET /auth/me`. Latest frontend Jest passed 55 suites / 305 tests; frontend typecheck/lint passed and Expo web export succeeded. Backend unit passed 37 files / 374 tests; lint, typecheck, and build passed using `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` with a test-only URL. Checks ran on Node 22.22.3 (below declared `>=24`); the Prisma stub is not real engine validation. No PostgreSQL integration, migration/reset, or native-device verification was performed. See `technical-design.md` for evidence and limits. |
 
 > **Authority note.** This document defines the product behavior of the Tasks feature. It is subordinate to `docs/specification.md` (§1.5–§1.7, §2.4, §3, §4.1, §5). If this document and the main specification conflict, the main specification wins and this document must be corrected. Task, Trash, Search, Dashboard, and Category behavior outside the approved Task contract is not redefined here.
 
 > **Decision status note.** `OQ-TASK-04` date semantics were approved on 2026-12-12. The Product Owner approved `OQ-TASK-02`, `-03`, `-05`, `-06`, `-07`, and `-16` on 2026-12-13; the category response ordering in `OQ-TASK-15` is covered by the `OQ-TASK-07` approval. These decisions are recorded in `product-decisions.md` §7. `OQ-TASK-14` is out of scope: no task quota or task-specific mutation rate limiting is implemented. Other recommendations remain **PROVISIONAL — NOT PRODUCT OWNER APPROVED** unless separately recorded as approved. Acceptance criteria marked **†** depend on a provisional decision. Keep the main specification's approved contracts separate from provisional implementation behavior.
 >
-> **Implementation/verification note.** The current Tasks screen keeps search visible and places status, priority, category, date, today/overdue, and sort controls in an accessible scrollable bottom sheet. Draft controls apply only on confirmation; Reset clears applied filters and search. The active count reflects applied search/filter/sort state. The client validates date conflicts locally and the backend schema enforces the approved `OQ-TASK-04` combinations. The frontend restores the authenticated `UserDto` through `GET /auth/me` after cold-start token refresh so account-timezone overdue presentation can resume. Frontend tests/lint/typecheck/web export and backend unit/lint/typecheck/build checks pass; backend typecheck/build were static-only with the documented Prisma engine stub. Database-backed filter/profile integration did not run because the test-database guard could not verify the dedicated `taskflow_test` target. Other provisional choices remain unresolved; the main specification and recorded product decisions remain authoritative.
+> **Implementation/verification note.** The current Tasks screen keeps search visible and places status, priority, category, date, today/overdue, and sort controls in an accessible scrollable bottom sheet. Draft controls apply only on confirmation; Reset clears applied filters and search. The active count reflects applied search/filter/sort state. The client validates date conflicts locally and the backend schema enforces the approved `OQ-TASK-04` combinations. The frontend restores the authenticated `UserDto` through `GET /auth/me` after cold-start token refresh so account-timezone overdue presentation can resume. Frontend tests/lint/typecheck/web export and backend unit/lint/typecheck/build checks pass; backend typecheck/build were static-only with the documented Prisma engine stub. No dedicated `TEST_DATABASE_URL` was configured, so the guarded PostgreSQL target was not verified and database-backed filter/profile integration did not run. Other provisional choices remain unresolved; the main specification and recorded product decisions remain authoritative.
 
 > **Sequencing note.** The current folder labels and migration order follow the recommendation `01-authentication` → `02-categories` → `03-tasks`, but Product Owner approval remains open under `OQ-TASK-01` and `OQ-CAT-01`. The concrete implementation dependency is that Categories created the `UNIQUE (id, user_id)` target and the Tasks migration created `task_categories` with same-owner constraints. This repository state does not approve the feature-order decision.
 
@@ -34,7 +34,7 @@
 | Assignment | A `task_categories` row linking one task to one category of the same owner. |
 | `categoryIds` | The API-level replacement list of category UUIDs for a task. |
 | `completedAt` | Server-managed completion timestamp governed by the status invariant. |
-| Due date | DATE-only value (`YYYY-MM-DD`, Gregorian for API/storage); displayed as Jalali in the app. |
+| Due date | DATE-only value (`YYYY-MM-DD`, Gregorian for API/storage); the current task picker presents Jalali in Persian and Gregorian in English, with the product-choice status tracked by `OQ-TASK-11`. |
 | User today | The current calendar date in the authenticated user’s stored IANA timezone. |
 | Owner | The authenticated user identified by the access token; every task belongs to exactly one owner. |
 
@@ -84,11 +84,12 @@ Without Tasks, TaskFlow cannot deliver its primary value. Categories alone canno
 Tasks does not define:
 
 - Dashboard summary endpoints or widgets (`/dashboard/summary`) beyond consuming the same pending/Trash semantics later.
-- Global search, saved filters, recurring tasks, subtasks, checklists, attachments, comments, reminders, notifications, or collaboration.
+- Defining notification preferences, inbox behavior, or delivery policy. Cross-feature task reminder synchronization is specified in the main specification’s §4.1 and is not part of the core Task CRUD contract.
+- Global search, saved filters, recurring tasks, subtasks, checklists, attachments, comments, or collaboration.
 - Calendar views, drag-and-drop scheduling, bulk operations, import/export, or offline queues.
 - Task archiving, permanent deletion/purge, retention policy, or Trash auto-expiry.
 - Changing Category behavior, authentication behavior, session endpoints, or the approved error envelope.
-- New external services, libraries, background jobs, WebSockets, or push notifications.
+- Remote-push delivery, external notification services, background jobs, WebSockets, or shared notification infrastructure. The app-level Notifications module uses `expo-notifications` for native local reminders; its Task integration follows main specification §4.1.
 - Multi-user sharing, teams, roles, or per-task permissions.
 
 ---
@@ -109,15 +110,17 @@ Tasks does not define:
 | Ownership | Every query is scoped by authenticated `user_id`; foreign/nonexistent resources return `404 NOT_FOUND`. |
 | Data model | `task_status`, `task_priority`, `tasks`, `task_categories`, indexes, CHECK constraint, search trigger, and migration. |
 | Validation and errors | Shared envelope, `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `404 NOT_FOUND`, `500` internal. |
-| Frontend | Task list with search/filter/sort, create/edit form, delete confirmation, Trash list, restore, and Home entry. |
-| Localization and accessibility | Persian default RTL, English LTR, Jalali due-date display, accessible roles/labels/states, 44 px touch targets. |
+| Frontend | Task list with search/filter/sort, create/edit form, delete confirmation, Trash list, restore, Home entry, and cross-feature due-date reminder synchronization as described in main specification §4.1. |
+| Localization and accessibility | Persian default RTL, English LTR, localized Jalali/Gregorian date picker (current implementation; `OQ-TASK-11` remains tracked), accessible roles/labels/states, 44 px touch targets. |
+| Reminder integration | Task create/edit/restore synchronizes the configured native local reminder and soft delete cancels it. Preferences, inbox, permission flow, and deduplication are defined in main specification §4.1; reminder errors do not roll back Task API mutations. |
 | Testing | Backend unit/integration/API tests and frontend component/integration tests, including ownership and edge cases. |
 
 ### 2.2 Out of Scope
 
 - Dashboard endpoints and analytics.
 - Permanent delete, purge, retention, or auto-empty Trash.
-- Recurring tasks, reminders, notifications, or calendar integration.
+- Recurring tasks or calendar integration.
+- Defining notification preferences, inbox, delivery policy, or remote push; cross-feature task-bound local reminder synchronization is included as described in §2.1 and main specification §4.1.
 - Subtasks, checklists, attachments, comments, labels, or task sharing.
 - Drag-and-drop ordering or manual task rank.
 - Bulk edit/delete/restore.
@@ -220,8 +223,9 @@ Tasks does not define:
 | FR-TASK-043 | The list MUST use a virtualized list and stable row callbacks; it MUST NOT map all rows inside a `ScrollView`. | Derived performance requirement |
 | FR-TASK-044 | The client MUST reuse `requestWithAuth`, `ApiError`, the existing i18n/theme providers, and the source-only integration boundary; it MUST NOT introduce a shared runtime package. | Derived integration requirement |
 | FR-TASK-045 | The client MUST cancel stale list/detail requests, ignore out-of-date responses, prevent duplicate submits, and avoid optimistic mutations. | Derived quality/security requirement |
-| FR-TASK-046 | Due dates MUST be displayed in the Jalali calendar while the API/storage remain Gregorian `YYYY-MM-DD`. | Approved (main spec §0, §4.1) + Provisional (`OQ-TASK-11` input choice) |
+| FR-TASK-046 | The current task UI selects due dates using the active locale's calendar: Jalali with RTL layout in Persian and Gregorian with LTR layout in English. The API/storage remain Gregorian `YYYY-MM-DD`; the picker choice remains tracked under `OQ-TASK-11`. | Current implementation; product input choice remains open/provisional (`OQ-TASK-11`) |
 | FR-TASK-047 | Task create/update bodies, task list/Trash queries, and task parameter objects MUST reject unknown fields with `400 VALIDATION_ERROR`. | Approved (`OQ-TASK-16`, 2026-12-13) |
+| FR-TASK-048 | After task create/update/restore, the client synchronizes an eligible due-date reminder with the user's notification preferences; soft delete cancels that task's local reminder. Reminder failures MUST NOT roll back or misreport the task mutation. Preference, permission, inbox, and delivery behavior follow main specification §4.1. | Cross-feature integration; notification behavior is specified in main spec §4.1 |
 
 ---
 
@@ -252,7 +256,7 @@ Tasks does not define:
 - The API MUST return the same Gregorian `YYYY-MM-DD` value that was stored.
 - `today` is computed with the user’s stored IANA timezone, not the server’s local timezone and not the device timezone.
 - `overdue` means `due_date < user_today` and excludes `DONE`; `today` means `due_date = user_today` and excludes `DONE`.
-- The UI displays Jalali dates but never changes the stored Gregorian value.
+- The current UI presents Jalali dates in Persian/RTL and Gregorian dates in English/LTR; both locales use the same Gregorian date-only API/storage value.
 
 ### 5.3 Status and Priority Rules
 
@@ -536,7 +540,7 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 | AC-TASK-UI-02 | Create/edit shows field validation, submit pending state, duplicate-submit prevention, and server errors. |
 | AC-TASK-UI-03 | Delete confirmation explains Trash/restore; Trash offers restore. |
 | AC-TASK-UI-04 | Persian RTL is default; English LTR works; layouts mirror correctly. |
-| AC-TASK-UI-05 | Due dates display in Jalali; API/storage remain Gregorian. |
+| AC-TASK-UI-05 | The current date picker presents Jalali dates in Persian RTL and Gregorian dates in English LTR; selecting a date sends the equivalent Gregorian `YYYY-MM-DD` without timestamp/timezone shifting. Product-choice status remains under `OQ-TASK-11`. |
 | AC-TASK-UI-06 | Controls meet accessible label/role/state/touch-target requirements and do not rely on color alone. |
 | AC-TASK-UI-07 | Lists are virtualized and rows use stable keys/callbacks. |
 | AC-TASK-UI-08 | Stale requests are cancelled/ignored and errors never leak internals. |
@@ -586,7 +590,7 @@ Error messages MUST never include SQL, stack traces, tokens, other users’ data
 
 ## 13. Out of Scope
 
-See §1.4 and §2.2. In particular, this feature does not implement Dashboard, permanent delete, recurring tasks, reminders, attachments, collaboration, offline queues, bulk actions, or any category/auth redesign.
+See §1.4 and §2.2. In particular, this feature does not implement Dashboard, permanent delete, recurring tasks, notification preferences/inbox/delivery policy, attachments, collaboration, offline queues, bulk actions, or any category/auth redesign. Task-bound local reminder synchronization is a cross-feature integration documented in main specification §4.1; remote push delivery is not implemented.
 
 ---
 
@@ -606,7 +610,7 @@ Seven OQ items remain open or deferred. Approved decisions and scope exclusions 
 | `OQ-TASK-08` | Trash UX and delete/restore idempotency | Open |
 | `OQ-TASK-09` | Navigation entry and screen placement | Open |
 | `OQ-TASK-10` | Quick status toggle vs form-only status | Open |
-| `OQ-TASK-11` | Due-date input/display and Jalali behavior | Open (input choice) |
+| `OQ-TASK-11` | Due-date input/display and Jalali behavior | Open (current implementation uses a localized calendar picker; product choice remains to be recorded) |
 | `OQ-TASK-12` | Whether `completedAt` is displayed | Deferred |
 | `OQ-TASK-13` | Offline/caching/optimistic updates | Deferred |
 | `OQ-TASK-14` | Task caps/rate limiting | Out of scope: no task quota or task-specific mutation rate limiting |
@@ -644,7 +648,7 @@ Seven OQ items remain open or deferred. Approved decisions and scope exclusions 
 ### 16.2 Unresolved Items
 
 - Product Owner decisions for `OQ-TASK-01`, `-08` through `-13` remain open or deferred as listed in §14.
-- Whether the Jalali date input should become a picker rather than an ISO text field with Jalali preview (`OQ-TASK-11`).
+- `OQ-TASK-11` remains open: the current implementation uses a localized calendar picker (Jalali/RTL in Persian and Gregorian/LTR in English) and serializes selections as Gregorian date-only strings. This current UI behavior is not recorded as a separate Product Owner decision.
 - Whether Trash should eventually auto-expire or support permanent delete; permanent task deletion remains out of scope.
 - Page-based pagination is the approved Feature 03 contract; revisit cursor pagination only as a future scale concern, not as an open Feature 03 decision.
 - Task quotas and task-specific mutation rate limiting remain out of scope (`OQ-TASK-14`).

@@ -41,6 +41,13 @@ function div(left: number, right: number): number {
   return Math.trunc(left / right);
 }
 
+function utcDate(year: number, monthIndex: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCFullYear(year, monthIndex, day);
+  date.setUTCHours(0, 0, 0, 0);
+  return date;
+}
+
 export function todayGregorianDateOnly(
   now: Date = new Date(),
   timeZone?: string,
@@ -89,7 +96,7 @@ export function isValidGregorianDateOnly(value: string): boolean {
     return false;
   }
 
-  const date = new Date(Date.UTC(year, month - 1, day));
+  const date = utcDate(year, month - 1, day);
 
   return (
     date.getUTCFullYear() === year &&
@@ -144,7 +151,7 @@ function jalaliYearStartUtc(jalaliYear: number): number | null {
   const gregorianYear = jalaliYear + 621;
 
   for (let day = 19; day <= 22; day += 1) {
-    const candidate = Date.UTC(gregorianYear, 2, day);
+    const candidate = utcDate(gregorianYear, 2, day).getTime();
     const converted = gregorianToJalali(gregorianYear, 3, day);
 
     if (

@@ -171,6 +171,24 @@ export function MoreScreen() {
         </PreferenceSection>
 
         <PreferenceSection
+          title={t("more.notifications.title")}
+          description={t("more.notifications.description")}
+        >
+          <SubmitButton
+            label={t("notifications.inbox.title")}
+            onPress={() => router.push("/(app)/more/notifications-inbox")}
+            variant="secondary"
+            testID="more-notification-inbox"
+          />
+          <SubmitButton
+            label={t("notifications.settings.title")}
+            onPress={() => router.push("/(app)/more/notifications")}
+            variant="secondary"
+            testID="more-notification-settings"
+          />
+        </PreferenceSection>
+
+        <PreferenceSection
           title={t("more.account.title")}
           description={state.user?.email ?? ""}
         >

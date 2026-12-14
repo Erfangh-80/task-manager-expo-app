@@ -56,6 +56,12 @@ enum RefreshTokenRevokedReason {
   @@map("refresh_token_revoked_reason")
 }
 
+enum NotificationInboxItemType {
+  TASK_REMINDER
+
+  @@map("notification_inbox_item_type")
+}
+
 model User {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String   @db.Text
@@ -70,8 +76,40 @@ model User {
   passwordResetTokens PasswordResetToken[]
   categories          Category[]
   tasks               Task[]
+  notificationPreference NotificationPreference?
+  notificationInboxItems NotificationInboxItem[]
 
   @@map("users")
+}
+
+model NotificationPreference {
+  userId               String   @id @map("user_id") @db.Uuid
+  taskRemindersEnabled Boolean  @default(true) @map("task_reminders_enabled")
+  reminderTime         String   @default("09:00") @map("reminder_time") @db.VarChar(5)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+model NotificationInboxItem {
+  id        String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String                    @map("user_id") @db.Uuid
+  taskId    String                    @map("task_id") @db.Uuid
+  type      NotificationInboxItemType @default(TASK_REMINDER)
+  taskTitle String                    @map("task_title") @db.Text
+  dueDate   DateTime                  @map("due_date") @db.Date
+  createdAt DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
+  readAt    DateTime?                 @map("read_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId, dueDate], map: "notification_inbox_items_user_task_due_date_key")
+  @@index([userId, createdAt(sort: Desc)], map: "notification_inbox_items_user_created_at_idx")
+  @@index([userId, readAt], map: "notification_inbox_items_user_read_at_idx")
+  @@map("notification_inbox_items")
 }
 
 model UserSession {

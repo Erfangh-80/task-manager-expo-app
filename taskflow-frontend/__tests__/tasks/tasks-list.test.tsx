@@ -75,6 +75,14 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function dateOnlyFromLocalToday(daysFromToday = 0): string {
+  const now = new Date();
+  const date = new Date(0);
+  date.setUTCFullYear(now.getFullYear(), now.getMonth(), now.getDate() + daysFromToday);
+  date.setUTCHours(0, 0, 0, 0);
+  return date.toISOString().slice(0, 10);
+}
+
 function renderScreen() {
   return render(<TasksScreen />, { wrapper: I18nProvider });
 }
@@ -382,8 +390,10 @@ describe("TasksScreen", () => {
     );
   });
 
-  it("applies an exact due date or an inclusive date range from the filter sheet", async () => {
+  it("applies an exact due date or an inclusive date range from the localized calendars", async () => {
     mockApi.list.mockResolvedValue(page([]));
+    const today = dateOnlyFromLocalToday();
+    const tomorrow = dateOnlyFromLocalToday(1);
 
     await renderScreen();
     await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
@@ -391,41 +401,32 @@ describe("TasksScreen", () => {
     await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
     mockApi.list.mockClear();
 
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueDate"),
-      "1405/09/21",
-    );
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueDate-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueDate-day-${today}`));
     await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ dueDate: "2026-12-12" }),
+        expect.objectContaining({ dueDate: today }),
         expect.anything(),
       ),
     );
 
     mockApi.list.mockClear();
     await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueDate"),
-      "",
-    );
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueFrom"),
-      "1405/09/10",
-    );
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueTo"),
-      "1405/10/10",
-    );
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueDate-clear-value"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueFrom-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueFrom-day-${today}`));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueTo-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueTo-day-${tomorrow}`));
     await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
         expect.objectContaining({
           dueDate: undefined,
-          dueFrom: "2026-12-01",
-          dueTo: "2026-12-31",
+          dueFrom: today,
+          dueTo: tomorrow,
         }),
         expect.anything(),
       ),
@@ -434,84 +435,23 @@ describe("TasksScreen", () => {
 
   it("rejects an exact due date combined with a date range before querying", async () => {
     mockApi.list.mockResolvedValue(page([]));
+    const today = dateOnlyFromLocalToday();
 
     await renderScreen();
     await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
     mockApi.list.mockClear();
     await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
 
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueDate"),
-      "1405/09/21",
-    );
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueFrom"),
-      "1405/09/10",
-    );
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueDate-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueDate-day-${today}`));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueFrom-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueFrom-day-${today}`));
 
     expect(screen.getByTestId("tasks-filter-date-error")).toBeTruthy();
     expect(screen.getByTestId("tasks-filter-apply").props.accessibilityState).toMatchObject({
       disabled: true,
     });
     await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
-    expect(mockApi.list).not.toHaveBeenCalled();
-  });
-
-  it("shows an inline error without querying an invalid due date", async () => {
-    mockApi.list.mockResolvedValue(page([]));
-
-    await renderScreen();
-    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
-
-    await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
-    mockApi.list.mockClear();
-
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueDate"),
-      "1405/13/01",
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("tasks-filter-date-error")).toBeTruthy(),
-    );
-    expect(
-      screen.getByText("تاریخ جلالی معتبری به قالب YYYY/MM/DD وارد کنید."),
-    ).toBeTruthy();
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    });
-    expect(mockApi.list).not.toHaveBeenCalled();
-  });
-
-  it("shows an inline error for a reversed date range without querying", async () => {
-    mockApi.list.mockResolvedValue(page([]));
-
-    await renderScreen();
-    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
-
-    await waitFor(() => expect(mockApi.list).toHaveBeenCalled());
-    mockApi.list.mockClear();
-
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueFrom"),
-      "1405/10/10",
-    );
-    await fireEvent.changeText(
-      screen.getByTestId("tasks-filter-dueTo"),
-      "1405/10/09",
-    );
-
-    await waitFor(() =>
-      expect(screen.getByTestId("tasks-filter-date-error")).toBeTruthy(),
-    );
-    expect(
-      screen.getByText("تاریخ شروع باید قبل از تاریخ پایان یا برابر با آن باشد."),
-    ).toBeTruthy();
-
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 350));
-    });
     expect(mockApi.list).not.toHaveBeenCalled();
   });
 

@@ -37,6 +37,11 @@ function filters(overrides: Partial<TaskFilterSelection> = {}): TaskFilterSelect
   };
 }
 
+function currentMonthDate(day: number): string {
+  const now = new Date();
+  return `${String(now.getFullYear()).padStart(4, "0")}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 function filterProps(
   overrides: { appliedFilters?: TaskFilterSelection } = {},
 ) {
@@ -135,6 +140,51 @@ describe("task filter disclosure and selected states", () => {
     await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
     expect(props.onApplyFilters).toHaveBeenCalledWith(
       expect.objectContaining({ sort: "dueDate" }),
+    );
+  });
+
+  it("applies an exact date selected from the localized calendar as Gregorian date-only", async () => {
+    const props = filterProps();
+    await render(
+      <ThemeProvider initialMode="light">
+        <I18nProvider>
+          <TaskFilters {...props} />
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    const dueDate = currentMonthDate(10);
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueDate-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueDate-day-${dueDate}`));
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+
+    expect(props.onApplyFilters).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate, dueFrom: "", dueTo: "" }),
+    );
+  });
+
+  it("applies an inclusive date range selected from localized calendars as Gregorian values", async () => {
+    const props = filterProps();
+    await render(
+      <ThemeProvider initialMode="light">
+        <I18nProvider>
+          <TaskFilters {...props} />
+        </I18nProvider>
+      </ThemeProvider>,
+    );
+
+    const dueFrom = currentMonthDate(1);
+    const dueTo = currentMonthDate(2);
+    await fireEvent.press(screen.getByTestId("tasks-filter-advanced-toggle"));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueFrom-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueFrom-day-${dueFrom}`));
+    await fireEvent.press(screen.getByTestId("tasks-filter-dueTo-open"));
+    await fireEvent.press(screen.getByTestId(`tasks-filter-dueTo-day-${dueTo}`));
+    await fireEvent.press(screen.getByTestId("tasks-filter-apply"));
+
+    expect(props.onApplyFilters).toHaveBeenCalledWith(
+      expect.objectContaining({ dueDate: "", dueFrom, dueTo }),
     );
   });
 

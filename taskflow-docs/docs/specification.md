@@ -2,9 +2,11 @@
 
 ## 0. Locked Decisions Preserved
 
-- Jalali for display; Gregorian/database representation for storage.
+- Date presentation follows the active locale: Jalali in Persian/RTL and Gregorian in English/LTR; API and database representation remains Gregorian date-only.
 - Default application language is Persian (`fa`) regardless of device locale; English remains available.
-- Task due dates are DATE-only; “today” and “overdue” use the user’s IANA timezone.
+- Registration accepts only `email`, `password`, and `displayName`; timezone is omitted from UI and request, and the backend rejects unexpected timezone input. New users retain the server default `Asia/Tehran`.
+- Task due dates are DATE-only; “today” and “overdue” use the user’s IANA timezone. The current task UI uses a locale-specific picker (Persian/Jalali RTL and English/Gregorian LTR); selections remain Gregorian `YYYY-MM-DD` in API/storage. The input-choice status is tracked under Feature 03 `OQ-TASK-11`.
+- Task reminders use persisted per-user preferences and an owner-scoped in-app inbox. Local scheduling is native-only, permission-aware, and synchronized after task mutations; this is cross-feature notification behavior rather than part of the core Task CRUD contract.
 - Dedicated Trash screen where users can view and restore soft-deleted tasks.
 - Revoke-all sessions revokes every session except the current session.
 - MVP scope unchanged. No new architectural patterns or unnecessary complexity.
@@ -36,7 +38,7 @@ CREATE TYPE refresh_token_revoked_reason AS ENUM (
 | email | text | No | — | Canonicalized to lowercase by app; DB unique on `lower(email)` |
 | password_hash | text | No | — | Argon2id; parameters encoded in the stored hash string; rehash on successful login when parameters change (decided OQ-10) |
 | display_name | text | No | — | Trimmed, non-empty |
-| timezone | text | No | `'Asia/Tehran'` | IANA timezone; server-validated on write |
+| timezone | text | No | `'Asia/Tehran'` | Server-managed IANA timezone; registration does not accept it and new users use this default. |
 | is_active | boolean | No | `true` | When false, login and refresh are rejected; an already-issued access token remains valid until its `exp` (decided OQ-20). |
 | created_at | timestamptz | No | `now()` | |
 | updated_at | timestamptz | No | `now()` | |
@@ -267,7 +269,7 @@ Rules: a task's normal DELETE is a soft delete to Trash and preserves every cate
 
 | Method | Path | Auth | Request | Response / Behavior |
 |---|---|---|---|---|
-| POST | `/auth/register` | No | `{ email, password, displayName, timezone? }` | Creates user only; `201 { user }`, no session/tokens (no auto-login). timezone defaults `Asia/Tehran`, IANA-validated. No locale field. Duplicate email (case-insensitive) → `409 EMAIL_TAKEN`. |
+| POST | `/auth/register` | No | `{ email, password, displayName }` | Creates user only; `201 { user }`, no session/tokens (no auto-login). Unknown fields, including `timezone`, are rejected with `400 VALIDATION_ERROR`; new users default to `Asia/Tehran`. No locale field. Duplicate email (case-insensitive) → `409 EMAIL_TAKEN`. |
 | POST | `/auth/login` | No | `{ email, password, device?: { deviceId?, label?, platform?, appVersion? } }` | Creates session + initial refresh token in one transaction. Returns `{ accessToken, refreshToken, session, user }` (§2.2.2). Invalid credentials or inactive user → `401 INVALID_CREDENTIALS` (identical response). Client stores `refreshToken` in SecureStore. |
 | GET | `/auth/me` | Yes | none | Returns `{ user }` with the same `UserDto` shape as login/registration. Used after cold-start refresh to restore authenticated identity because refresh intentionally returns tokens only; does not create or rotate a session. Missing user → `401 UNAUTHORIZED`. |
 | POST | `/auth/refresh` | No (refresh token in body) | `{ refreshToken }` | Rotates token in locked transaction. Returns `{ accessToken, refreshToken }`. Revoked/expired session (non-reuse) or inactive user → `401 INVALID_REFRESH_TOKEN` (decided OQ-16, OQ-20). On success, client atomically replaces SecureStore refresh token. On 401, client clears local tokens and requires re-auth. |
@@ -512,7 +514,15 @@ Due date / timezone / Jalali (locked):
 - Server parses as date-only value; never timezone-shifts via timestamp parsing.
 - Today/overdue computed from user-local date in stored IANA timezone and exclude `DONE`.
 - For compatible task-list filters, values intersect with AND; exact `dueDate` cannot be combined with `dueFrom` or `dueTo`, and `today=true` and `overdue=true` are mutually exclusive. Date ranges are inclusive and require `dueFrom <= dueTo`; contradictory combinations return `400 VALIDATION_ERROR` (approved OQ-TASK-04, 2026-12-12).
-- UI displays Jalali; API/storage remain Gregorian.
+- Persian UI displays Jalali; English UI displays Gregorian. Both send and store Gregorian date-only values; the current picker/input choice remains tracked under `OQ-TASK-11`.
+- Current task UI uses an app-localized calendar picker: Persian (`fa`) presents Jalali dates and RTL layout; English (`en`) presents Gregorian dates and LTR layout. A selection is converted to Gregorian `YYYY-MM-DD` before task writes or date-filter queries; no timestamp/timezone shift is introduced. The product input choice remains tracked under Feature 03 `OQ-TASK-11`.
+
+Task reminders and inbox:
+
+- Preferences are per authenticated user: `taskRemindersEnabled` defaults to `true`; `reminderTime` defaults to `09:00` in `HH:mm` 24-hour format.
+- Authenticated routes: `GET/PATCH /notifications/preferences`, `GET /notifications/inbox`, `POST /notifications/inbox/task-reminders`, and `PATCH /notifications/inbox/:notificationId/read` under `/api/v1`.
+- Reminder recording is owner-scoped and idempotent by user/task/due date; only an active, due-dated, non-completed task owned by the caller can be recorded.
+- Expo local notifications are scheduled only on supported native platforms, after OS permission is granted; task create/edit/restore synchronizes a reminder and deletion cancels it. No remote-push delivery is part of this slice.
 
 Trash (locked):
 
@@ -580,7 +590,7 @@ Invariants:
 
 | # | Check | Status |
 |---:|---|:---:|
-| 1 | Locked PO decisions preserved: Jalali display/Gregorian storage, default fa regardless of device locale with English available, DATE-only due dates with user IANA timezone for today/overdue, dedicated Trash screen with restore, revoke-all excludes current session. | ✅ |
+| 1 | Locked PO decisions preserved: locale-specific date presentation (Jalali in Persian, Gregorian in English) with Gregorian date-only storage, default fa regardless of device locale with English available, user-timezone today/overdue rules, dedicated Trash screen with restore, and revoke-all excluding the current session. | ✅ |
 | 2 | Task–Category is many-to-many via `task_categories`; API uses `categoryIds[]`; composite FKs enforce same-user ownership; task DELETE soft-deletes to Trash; category DELETE permanently deletes all linked tasks and their assignments transactionally. | ✅ |
 | 3 | Task status is TODO \| IN_PROGRESS \| DONE; `completedAt` server-managed with DB CHECK. | ✅ |
 | 4 | Task priority is LOW \| MEDIUM \| HIGH \| URGENT, default MEDIUM; sorting defined. | ✅ |

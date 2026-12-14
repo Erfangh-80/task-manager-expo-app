@@ -34,7 +34,8 @@ import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
 import { SubmitButton } from "../../auth/components/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
-import { parseJalaliDateInput } from "../jalali";
+import { isValidGregorianDateOnly } from "../jalali";
+import { CalendarDatePicker } from "./CalendarDatePicker";
 import type { TaskPriority, TaskSort, TaskStatus } from "../types";
 
 const STATUS_OPTIONS: { value: TaskStatus | null; key: MessageKey }[] = [
@@ -151,9 +152,9 @@ function validateDateFilters(
   const exactInput = dueDate.trim();
   const fromInput = dueFrom.trim();
   const toInput = dueTo.trim();
-  const exact = exactInput ? parseJalaliDateInput(exactInput) : null;
-  const from = fromInput ? parseJalaliDateInput(fromInput) : null;
-  const to = toInput ? parseJalaliDateInput(toInput) : null;
+  const exact = exactInput && isValidGregorianDateOnly(exactInput) ? exactInput : null;
+  const from = fromInput && isValidGregorianDateOnly(fromInput) ? fromInput : null;
+  const to = toInput && isValidGregorianDateOnly(toInput) ? toInput : null;
 
   if (
     (exactInput && !exact) ||
@@ -515,47 +516,25 @@ export function TaskFilters({
                   <Text style={[styles.filterHint, textDirectionStyle(isRtl)]}>
                     {t("tasks.filters.dateHint")}
                   </Text>
-                  <TextInput
-                    testID="tasks-filter-dueDate"
+                  <CalendarDatePicker
+                    label={t("tasks.filters.exactDate")}
                     value={draft.dueDate}
-                    onChangeText={(value) => updateDraft({ dueDate: value })}
-                    placeholder={t("tasks.filters.datePlaceholder")}
-                    placeholderTextColor={colors.foregroundSubtle}
-                    selectionColor={colors.primary}
-                    accessibilityLabel={t("tasks.filters.exactDate")}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="done"
-                    style={[styles.dateInput, inputDirectionStyle(isRtl, true)]}
+                    onChange={(dueDate) => updateDraft({ dueDate })}
+                    testID="tasks-filter-dueDate"
                   />
-                  <TextInput
-                    testID="tasks-filter-dueFrom"
+                  <CalendarDatePicker
+                    label={t("tasks.filters.fromDate")}
                     value={draft.dueFrom}
-                    onChangeText={(value) => updateDraft({ dueFrom: value })}
-                    placeholder={t("tasks.filters.fromDate")}
-                    placeholderTextColor={colors.foregroundSubtle}
-                    selectionColor={colors.primary}
-                    accessibilityLabel={t("tasks.filters.fromDate")}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="next"
-                    style={[styles.dateInput, inputDirectionStyle(isRtl, true)]}
+                    maxDate={draft.dueTo || undefined}
+                    onChange={(dueFrom) => updateDraft({ dueFrom })}
+                    testID="tasks-filter-dueFrom"
                   />
-                  <TextInput
-                    testID="tasks-filter-dueTo"
+                  <CalendarDatePicker
+                    label={t("tasks.filters.toDate")}
                     value={draft.dueTo}
-                    onChangeText={(value) => updateDraft({ dueTo: value })}
-                    placeholder={t("tasks.filters.toDate")}
-                    placeholderTextColor={colors.foregroundSubtle}
-                    selectionColor={colors.primary}
-                    accessibilityLabel={t("tasks.filters.toDate")}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="numbers-and-punctuation"
-                    returnKeyType="done"
-                    style={[styles.dateInput, inputDirectionStyle(isRtl, true)]}
+                    minDate={draft.dueFrom || undefined}
+                    onChange={(dueTo) => updateDraft({ dueTo })}
+                    testID="tasks-filter-dueTo"
                   />
                   {dateError ? (
                     <Text
@@ -795,18 +774,6 @@ function createStyles(colors: ColorTokens) {
       alignItems: "center",
       flexWrap: "wrap",
       gap: spacing.sm,
-    },
-    dateInput: {
-      ...typography.input,
-      minHeight: layout.minTouchTarget,
-      paddingHorizontal: spacing.lg,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radii.md,
-      backgroundColor: colors.surface,
-      color: colors.foreground,
-      outlineWidth: 0,
-      borderCurve: "continuous",
     },
     chipRow: {
       flexWrap: "wrap",

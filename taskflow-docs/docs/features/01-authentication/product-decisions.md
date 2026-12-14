@@ -14,6 +14,8 @@
 > **Authority notice.** The main specification remains the source of truth. The Authentication Feature Specification remains the approved feature requirements. Decisions recorded in the Decision Log (`§7`) are authoritative for the scope they cover. Existing locked decisions are preserved.
 
 > **No silent resolution.** An OQ is decided only when the Product Owner records an explicit decision in the Decision Log (`§7`). The 13 prioritized decisions recorded there were reflected back into the main specification and the Authentication Feature Specification. `OQ-20` is now **Decided**; the remaining lower-priority questions keep their existing status and must not be treated as decided.
+>
+> **Approved follow-up (2026-12-12):** Registration omits timezone from both UI and request; the strict backend schema rejects any supplied timezone; new users keep the server default `Asia/Tehran`. This follow-up supersedes the earlier optional-timezone registration statements below without changing the `User.timezone` field or its default.
 
 ---
 
@@ -81,9 +83,9 @@ The following are already fixed by `docs/specification.md` and are listed only s
 - Deactivating a user does not invalidate an unexpired access token; it remains valid until its original `exp`. An inactive user cannot refresh and receives `401 INVALID_REFRESH_TOKEN` (`OQ-20`; main spec `§1.2`, `§2.1`, `§2.7`, `§6`).
 - Revoke-all excludes the current session (`§0`, `§2.2`).
 - No `users.locale`; language preference is local to the app and defaults to Persian (`fa`) regardless of device locale (`§0`, `§1.2`).
-- `timezone` defaults to `Asia/Tehran` and must be a valid IANA timezone (`§1.2`, `§2.2`).
+- `User.timezone` remains a server-managed valid IANA timezone and defaults to `Asia/Tehran`; registration does not accept a timezone field (approved follow-up, 2026-12-12).
 - Email uniqueness is case-insensitive through `UNIQUE INDEX ... ON users (lower(email))` (`§1.2`).
-- Registration accepts only `email`, `password`, `displayName`, and optional `timezone`; no locale field (`§2.2`).
+- Registration accepts only `email`, `password`, and `displayName`; it rejects timezone and all other unknown fields, and does not accept a locale field (approved follow-up, 2026-12-12; §2.2).
 - Login creates the session and initial refresh token in one transaction and returns `{ accessToken, refreshToken, session, user }` (`§1.4`, `§2.2`).
 - Refresh rotation uses the ordered locked transaction and reuse detection procedure (`§1.4`).
 - Reuse of a used, revoked, or replaced refresh token returns `401 SESSION_COMPROMISED` (`§1.4`, `§2.7`).
@@ -783,7 +785,7 @@ These can proceed in parallel or be decided later:
 
 Record only explicit Product Owner decisions here. An empty row means the question remains **Open**.
 
-| OQ | Decision (option or modified option) | Rationale | Documents to update | Decided by | Date |
+| OQ / follow-up | Decision (option or modified option) | Rationale | Documents to update | Decided by | Date |
 |---|---|---|---|---|---|
 | `OQ-01` | Registration creates only the user and returns `201 { user }`; no session, tokens, or auto-login. | Smallest contract consistent with “Creates user”; keeps registration and login independently testable. | Main spec §2.2; feature spec §4.1, §5, §14.3, §15.1 | Product Owner | 2026-12-05 |
 | `OQ-02` | Duplicate email (any case) returns `409 EMAIL_TAKEN`; no second account and no mutation. | Correct resource-conflict semantics; mirrors the existing `409 CATEGORY_NAME_TAKEN` precedent. | Main spec §2.7; feature spec §4.1, §5.2, §12, §14.3, §15.1 | Product Owner | 2026-12-05 |
@@ -808,6 +810,7 @@ Record only explicit Product Owner decisions here. An empty row means the questi
 | `OQ-21` | | | | | |
 | `OQ-22` | | | | | |
 | `OQ-23` | | | | | |
+| Registration timezone follow-up | Registration UI and request omit `timezone`; the strict registration schema rejects a supplied timezone; new users receive the server-managed `Asia/Tehran` default. | Keeps timezone server-managed without changing the stored `User.timezone` field/default. | Main spec §1.2/§2.2; feature spec §4.1/§14.3; frontend registration and backend schema tests. | Product Owner | 2026-12-12 |
 
 ### 7.1 Sign-off checklist
 

@@ -42,23 +42,6 @@ export function validatePassword(value: string): MessageKey | null {
   return null;
 }
 
-export const DEFAULT_TIMEZONE = "Asia/Tehran";
-
-export function validateTimezone(value: string): MessageKey | null {
-  const timezone = value.trim();
-
-  if (!timezone) {
-    return null;
-  }
-
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: timezone }).format(0);
-    return null;
-  } catch {
-    return "auth.errors.timezoneInvalid";
-  }
-}
-
 export const DISPLAY_NAME_MAX_LENGTH = 50;
 
 export function validateDisplayName(value: string): MessageKey | null {

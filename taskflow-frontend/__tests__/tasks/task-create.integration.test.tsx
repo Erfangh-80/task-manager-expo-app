@@ -14,6 +14,18 @@ import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import type { Task } from "../../src/features/tasks/types";
 
+jest.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  getPermissionsAsync: jest.fn().mockResolvedValue({
+    status: "denied",
+    granted: false,
+    canAskAgain: true,
+  }),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue("notification-id"),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 interface RequestRecord {
   url: string;
   method: string;

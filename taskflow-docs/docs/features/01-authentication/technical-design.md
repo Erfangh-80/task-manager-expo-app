@@ -78,7 +78,7 @@ If this design conflicts with an approved source, the approved source wins and t
 
 | Capability | Outcome |
 |---|---|
-| Registration screen | Email, password, display name, and an optional IANA timezone prefilled as `Asia/Tehran`; blank omits the field so the existing backend default applies. The client validates recognized timezones for UX, while server validation remains authoritative and structured timezone errors map to the field. |
+| Registration screen | Email, password, and display name only. No timezone selector or timezone request field is exposed; the backend rejects `timezone` as unknown and applies the server default `Asia/Tehran`. |
 | Login screen | Email/password/device metadata; stores refresh token in SecureStore and access token in memory. |
 | Session restore | On app start, use the SecureStore refresh token to obtain a new access token, then fetch `/auth/me` to restore the current `UserDto`. |
 | Refresh coordination | One in-flight refresh shared by all concurrent callers; retry the failed request once. |
@@ -155,11 +155,11 @@ flowchart LR
 
 | Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. Login and refresh share the per-user advisory lock used by Features 05/06 where required. | Latest validation under Node **24.24.0**: backend lint passes and the combined unit suite passes **36 files / 370 tests**, including Feature 06 recovery coverage; backend typecheck/build pass with the static Prisma-generation override. PostgreSQL integration remains **NOT RUN** because the guarded probe could not verify `localhost:5433/taskflow_test`; no migration/reset was attempted. |
+| Backend app and middleware | Express app, CORS, JSON content-type enforcement/body limit, health/auth/session/category/task/dashboard/notification mounts, auth middleware, shared error handling, and the provisional auth limiter exist. Login and refresh share the per-user advisory lock used by Features 05/06 where required. | Latest regression run under Node **22.22.3** (below the declared `>=24` requirement): lint passes and the combined unit suite passes **37 files / 374 tests**, including Feature 06 recovery and notification schema coverage. Typecheck/build pass with the static Prisma-generation override. PostgreSQL integration remains **NOT RUN**; no migration/reset was attempted. |
 | Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma Client 7.10.1 generation, package typecheck, and build completed with the local test-only URL and `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`. This verifies TypeScript generation/compilation only, not Prisma's real schema engine or database schema; Prisma validation and migration status remain unverified. |
 | Auth API | Core registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. Features 05 and 06 add separate password-change and password-recovery endpoints without changing the core scope. | Auth route/schema/service/repository unit tests pass. The advisory-lock query now projects `pg_advisory_xact_lock(...) IS NULL` so Prisma receives a boolean rather than PostgreSQL `void`; lock identity, transaction scope, and service ordering are unchanged. Feature 05/login/refresh/password-reset concurrency integration coverage is authored but not run, so PostgreSQL locking behavior remains unverified. |
-| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist; Features 05/06 add password-change and recovery routes/screens. | Latest full frontend Jest run passes **49 suites / 292 tests**; TypeScript typecheck, lint, and Expo web export pass under Node **24.24.0**. Android/iOS builds and device/password-manager verification were not run because SDK/toolchains are absent. |
-| Rate limiting | A provisional per-process fixed-window limiter is wired to public register/login/refresh/password-reset routes and authenticated logout/password-change routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | Unit tests pass for the public-route and authenticated password-change rate-limit envelopes. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
+| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist; Features 05/06 add password-change and recovery routes/screens. Registration omits timezone from its UI/request and relies on the server default. | Latest full frontend Jest run passes **55 suites / 305 tests**; TypeScript typecheck and lint pass, and Expo web export passed. Checks ran under Node **22.22.3**, below the declared `>=24` requirement. Android/iOS builds and device/password-manager verification were not run. |
+| Rate limiting | A provisional per-process fixed-window limiter is wired to public register/login/refresh/password-reset routes and authenticated logout/password-change routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | Unit tests pass for public and authenticated route envelopes. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
 | Security audit persistence | Reuse/security events are structured application logs; there is no durable audit table. | `OQ-11` remains open; do not describe logging as durable audit storage. |
 
 This table records source state, not product approval. The decision brief remains authoritative for the 13 decided and 10 open authentication questions.
@@ -617,14 +617,14 @@ Schemas live in `auth.schemas.ts`. Validation is server-authoritative; the front
 | `email` | Required string; trim; pragmatic ASCII syntax; exactly one `@`; non-empty local/domain; domain contains a dot; no spaces/control characters; ≤254 characters; lowercase identity. Unicode/IDN addresses are not supported in MVP. | `400 VALIDATION_ERROR` (registration/login). |
 | `password` | Required string; 12–128 Unicode code points via `Array.from(value).length`; no trim/alteration. | `400 VALIDATION_ERROR`. |
 | `displayName` | Required string; trim; non-empty after trim. No maximum until OQ-07. | `400 VALIDATION_ERROR` if empty. |
-| `timezone` | Optional; valid IANA zone; default `Asia/Tehran`. Validate with `Intl.DateTimeFormat` inside try/catch, not a hand-written list. | `400 VALIDATION_ERROR`. |
+| `timezone` | Not accepted on registration; the client exposes no timezone control or request field. New users receive the server-managed `Asia/Tehran` default. | `400 VALIDATION_ERROR` when supplied as an unknown field. |
 | `device` | Optional object; fields optional strings; `platform` enum `ios \| android \| unknown`. | `400 VALIDATION_ERROR` for invalid type/platform. |
 | `device.deviceId` | Optional string; provisional max 128 characters. | `400 VALIDATION_ERROR`. |
 | `device.label` | Optional string; provisional max 100 characters. | `400 VALIDATION_ERROR`. |
 | `device.appVersion` | Optional string; provisional max 32 characters. | `400 VALIDATION_ERROR`. |
 | `refreshToken` | Required non-empty string in the body. Missing/empty/non-string **after** parse is treated as `401 INVALID_REFRESH_TOKEN`, matching §11. | `401 INVALID_REFRESH_TOKEN`. |
-| Unknown fields | Not rejected in this design; Zod strips them. This is provisional pending OQ-22. | Ignored. |
-| Content type | JSON. `express.json()` only parses `application/json`; missing body becomes a validation failure. Strict `415` handling is deferred (OQ-22). | `400 VALIDATION_ERROR` where applicable. |
+| Unknown fields | Current auth request schemas use strict Zod objects and reject unknown fields; registration's rejection of `timezone` is explicitly approved. Broader unknown-field policy remains open under OQ-22. | `400 VALIDATION_ERROR`. |
+| Content type | Body-bearing API requests require `application/json`; the app-wide middleware returns `400 VALIDATION_ERROR` for another/missing content type. No `415` code is used. The broader policy remains open under OQ-22. | `400 VALIDATION_ERROR`. |
 
 Device length caps are safety limits, not approved product limits. They are marked provisional in §7.6 (OQ-15).
 
@@ -718,7 +718,7 @@ All paths are under `/api/v1`. The existing `/health` routes remain unchanged.
 
 | Method | Path | Auth | Request body | Success | Expected errors |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | Public | `{ email, password, displayName, timezone? }` | `201 { user }` | `400 VALIDATION_ERROR`, `409 EMAIL_TAKEN` |
+| POST | `/auth/register` | Public | `{ email, password, displayName }` | `201 { user }` | `400 VALIDATION_ERROR` for invalid or unknown fields (including `timezone`); `409 EMAIL_TAKEN` |
 | POST | `/auth/login` | Public | `{ email, password, device? }` | `200 { accessToken, refreshToken, session, user }` | `400 VALIDATION_ERROR`, `401 INVALID_CREDENTIALS` |
 | POST | `/auth/refresh` | Public (refresh token in body) | `{ refreshToken }` | `200 { accessToken, refreshToken }` | `401 INVALID_REFRESH_TOKEN`, `401 SESSION_COMPROMISED` |
 | POST | `/auth/logout` | Bearer access token | — | `204` (provisional, `OQ-14`) | `401 UNAUTHORIZED` |
@@ -996,12 +996,13 @@ The client clears local tokens regardless of the server response (except the app
 
 #### 3.8.5 Authenticated-user endpoint behavior
 
-This slice adds middleware, not a new product endpoint. Future protected endpoints use `requireAuth` and read `request.auth`. For tests, mount a minimal test-only route in the test app; do not add a production `/auth/me` or profile endpoint.
+The read-only `GET /api/v1/auth/me` endpoint is implemented for cold-start identity hydration. It requires `requireAuth`, returns the existing allow-listed `UserDto`, and does not create or rotate a session/token or add profile editing.
 
 Rules:
 
 - Missing/invalid/expired access token → `401 UNAUTHORIZED`.
 - The middleware does not check the session row or `is_active` (approved revocation window/OQ-20).
+- The handler derives the user from `request.auth.userId`; clients cannot supply an owner ID.
 - Domain authorization (task ownership, etc.) belongs to the domain feature.
 
 ### 3.9 Repository responsibilities
@@ -1052,7 +1053,7 @@ Concurrency expectations:
 
 For multi-row auth operations, keep the established **session → user** row-lock order after acquiring the outer per-user transaction advisory lock. Password Change (Feature 05) locks all user sessions in deterministic ID order and then the user row; login, refresh, and password change share the advisory lock so session creation/rotation cannot race the password-change revocation scan. Logout remains session-row-only. The rationale and ordering are recorded in [ADR-005](../../adr/ADR-005-auth-user-operation-lock.md).
 
-**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. The source also has **provisional** in-process fixed-window limiter instances keyed by `request.ip` for public register/login/refresh and authenticated logout/password-change routes. Each route has an independent budget of 10 requests per 60 seconds and returns `429 TOO_MANY_REQUESTS` with `Retry-After`; the limiter does not lock accounts. This does not resolve `OQ-21`: the threshold is unapproved, the suggested per-identifier component is absent, no shared store is used, Express `trust proxy` is not configured in application source, and trusted-proxy/multi-process deployment behavior has not been validated. CAPTCHA, WAF, and IP reputation are not implemented. Do not describe the feature as production-hardened until `OQ-21` and related production controls are decided and verified.
+**Abuse controls present vs. deferred.** Present by design: uniform login errors plus dummy hash verification, Argon2id cost parameters, 256-bit opaque refresh tokens, HMAC hashing at rest, single-use rotation, strict reuse revocation, a short access-token TTL, server-side validation, and no token logging. The source also has **provisional** in-process fixed-window limiter instances keyed by `request.ip` for public register/login/refresh/password-reset routes and authenticated logout/password-change routes. Each route has an independent budget of 10 requests per 60 seconds and returns `429 TOO_MANY_REQUESTS` with `Retry-After`; the limiter does not lock accounts. This does not resolve `OQ-21`: the threshold is unapproved, the suggested per-identifier component is absent, no shared store is used, Express `trust proxy` is not configured in application source, and trusted-proxy/multi-process deployment behavior has not been validated. CAPTCHA, WAF, and IP reputation are not implemented. Do not describe the feature as production-hardened until `OQ-21` and related production controls are decided and verified.
 
 ### 3.11 Cookies and CSRF
 
@@ -1060,7 +1061,7 @@ For multi-row auth operations, keep the established **session → user** row-loc
 - Refresh token transport is JSON body only; access token transport is the `Authorization` header.
 - Because authentication does not rely on ambient browser credentials, CSRF is not applicable to these endpoints. Do not add CSRF tokens or `SameSite` configuration for this design.
 - If a future feature introduces cookie transport, it must be a separate approved change and must add `HttpOnly`, `Secure`, an explicit `SameSite` policy, a narrow `Path`, and CSRF protection. This design does not pre-empt that decision.
-- CORS is not configured for this slice. Native mobile requests are not subject to browser CORS. Expo web is a development preview and is not a supported auth target. A future web target must add an explicit origin allowlist; wildcard origins with credentials are forbidden.
+- The app configures explicit-origin CORS using `CORS_ALLOWED_ORIGINS`; development defaults allow `http://localhost:8081` and `http://127.0.0.1:8081`, while production requires an explicit allowlist. Native mobile requests without an `Origin` header are unaffected. Expo Web is a development preview; deployment origins must be configured explicitly, and wildcard origins are rejected.
 
 ### 3.12 Security boundaries
 
@@ -1143,7 +1144,7 @@ taskflow-frontend/
 | Route | Purpose | Guard |
 |---|---|---|
 | `/(auth)/login` | Email/password sign-in, link to registration, language switch. | Redirect to `/(app)/home` when authenticated. |
-| `/(auth)/register` | Email/password/display name/timezone, link to login. | Redirect to `/(app)/home` when authenticated. |
+| `/(auth)/register` | Email/password/display name only; timezone is server-managed and omitted from the form/request. | Redirect to `/(app)/home` when authenticated. |
 | `/(app)/home` | Minimal authenticated shell: title, current-state indicator, logout button. No task UI. | Redirect to `/(auth)/login` when unauthenticated. |
 | `/` | Restoring splash, then redirect based on auth state. | None. |
 
@@ -1166,7 +1167,7 @@ type AuthState =
     };
 ```
 
-- `user`/`session` are available after interactive login. After a cold-start refresh, the refresh response does not include them (approved contract), so they are `null`. Do not invent a `/auth/me` endpoint; the authenticated shell must not require a profile.
+- `user`/`session` are available after interactive login. The refresh response does not include them; after cold-start refresh, the client calls the authenticated read-only `GET /auth/me` endpoint to restore `user`, while `session` remains `null`. A transient profile-fetch failure keeps the session authenticated but leaves profile data unavailable until a later retry.
 - `accessToken` lives only in this state/memory. It is never written to SecureStore, AsyncStorage, a file, or logs.
 - `status` transitions:
   - start → `restoring`
@@ -1332,7 +1333,7 @@ Localization ownership: the server owns stable codes and English diagnostic mess
 | Email | Trim; required; basic single-`@`/domain-dot check; ≤254. | Yes. |
 | Password | Required; 12–128 code points; no trimming. | Yes. |
 | Display name | Required; trim; non-empty. | Yes. |
-| Timezone | Optional; basic non-empty check; server validates IANA. | Yes. |
+| Timezone | No registration control or request field; registration sends only email, password, and display name. | Yes; server applies `Asia/Tehran` and rejects a supplied timezone as an unknown field. |
 
 Do not duplicate the server’s full validation logic in UI components. Submit the canonical values and render server errors by code/path.
 
@@ -1401,7 +1402,7 @@ Each slice is a vertical capability: backend behavior and the corresponding fron
 **Tests to write first (Red)**
 
 - Backend unit: email normalization/validation; password length in code points; no trimming.
-- Backend API: valid registration; default/explicit timezone; invalid timezone; empty display name; case-insensitive duplicate; response has no `accessToken`/`refreshToken`/`session`; no session/token row; password stored as an Argon2id hash; error envelope.
+- Backend API: valid registration applies the server `Asia/Tehran` default; user-supplied timezone is rejected as an unknown field; empty display name; case-insensitive duplicate; response has no `accessToken`/`refreshToken`/`session`; no session/token row; password stored as an Argon2id hash; error envelope.
 - Frontend: register form renders in Persian by default; English switch; required/format errors; successful submit calls the API and navigates; `EMAIL_TAKEN` and `VALIDATION_ERROR` render by code; no token storage is touched.
 
 **Green:** implement the minimum schema/repository/service/controller/route and the register screen.
@@ -1919,7 +1920,7 @@ npm run build
 - Password change endpoints/UI (Feature 05) and password recovery endpoints/UI (Feature 06).
 - Session list, single-session revoke, revoke-all, and their UI (Feature 06).
 - Admin/deactivation endpoint; tests use direct DB updates only.
-- `/auth/me`, profile, avatar, or user-settings endpoints.
+- Profile editing, avatar, or user-settings endpoints. The read-only `/auth/me` current-user endpoint exists for authenticated identity hydration.
 - Tasks/categories/dashboard.
 - Product-approved rate-limit policy, account lockout, distributed/shared-store limits, CAPTCHA, WAF, and IP reputation. The provisional in-process IP limiter is documented in §1.6; it does not resolve `OQ-21`.
 - Audit table, retention policy, SIEM integration.
@@ -1941,12 +1942,12 @@ npm run build
 | `OQ-15` device metadata limits | Open | Type/platform validation plus provisional length caps. | Blocks strict device-metadata validation; caps need approval. |
 | `OQ-18` lost-refresh-response grace | Open | Strict reuse detection; no grace/idempotency key. | A lost response can force re-authentication; accepted for now. |
 | `OQ-19` `ROTATED` reason | Open | Do not set `ROTATED`; rotation uses `used_at`/`replaced_by_token_id`. | Enum value remains unused. |
-| `OQ-21` rate limiting/lockout | Open | Provisional in-process per-route IP window (10 requests/60 seconds) on register/login/refresh; responds with `429` and `Retry-After`; no account lockout or per-identifier limit. | Threshold and policy are unapproved; shared state, proxy configuration, and deployment behavior are unverified. Resolve before production hardening. |
-| `OQ-22` unknown fields/content type | Open | Zod strips unknown fields; JSON only; no `415`. | Blocks strict request-shape hardening. |
+| `OQ-21` rate limiting/lockout | Open | Provisional in-process per-route IP window (10 requests/60 seconds) on public register/login/refresh/password-reset routes and authenticated logout/password-change routes; responds with `429` and `Retry-After`; no account lockout or per-identifier limit. | Threshold and policy are unapproved; shared state, proxy configuration, and deployment behavior are unverified. Resolve before production hardening. |
+| `OQ-22` unknown fields/content type | Open | Current auth schemas reject unknown fields with `400 VALIDATION_ERROR`; body-bearing API requests require `application/json` or return `400`. Registration timezone rejection is separately approved; broader policy remains provisional. | Confirm the broader auth request-shape/content-type policy before treating current behavior as a frozen product decision. |
 | `OQ-23` session-expiry marking | Open | Derive expiry from `expires_at`; do not mutate the session row. | Confirm before adding expiry cleanup/session marking. |
 | Deactivation → reactivation | Not specified | No session-row revocation on deactivation; refresh is blocked only while `is_active = false`. | If a future reactivation flow should invalidate old sessions permanently, it needs an approved revocation reason/flow. |
 | Expo web SecureStore | Platform limitation | In-memory refresh token only; no localStorage. | Web reload requires login; web is not a supported auth target. |
-| CORS for Expo web | Not configured | Native only; future web target needs an allowlist. | Expo web API calls may fail cross-origin in development until configured. |
+| CORS for Expo web | Configured in source | Explicit-origin middleware uses development defaults `http://localhost:8081` and `http://127.0.0.1:8081`; production requires `CORS_ALLOWED_ORIGINS`, and wildcard origins are rejected. | Preview/deployment origins must be configured explicitly; production reachability remains unverified. |
 
 **Blocking summary**
 

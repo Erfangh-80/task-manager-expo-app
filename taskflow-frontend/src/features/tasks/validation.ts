@@ -1,6 +1,6 @@
 import type { MessageKey } from "../../i18n";
 import { canonicalizeCategoryName } from "../categories/validation";
-import { parseJalaliDateInput } from "./jalali";
+import { isValidGregorianDateOnly } from "./jalali";
 
 export const TASK_TITLE_MAX_LENGTH = 120;
 export const TASK_DESCRIPTION_MAX_LENGTH = 2000;
@@ -61,7 +61,7 @@ export function validateTaskDueDate(value: string): MessageKey | null {
     return null;
   }
 
-  return parseJalaliDateInput(trimmed) !== null
+  return isValidGregorianDateOnly(trimmed)
     ? null
     : "tasks.errors.dueDateInvalid";
 }
