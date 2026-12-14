@@ -133,7 +133,7 @@ Some decisions constrain others. Decide these first, or decide them as a set.
 | `OQ-10` → `OQ-05` | If bcrypt is chosen, the 72-byte input limit forces an explicit long-password rule; Argon2id avoids that constraint. |
 | `OQ-09` → `OQ-16`, `OQ-20` | Session/refresh expiry semantics determine when a refresh attempt is “expired” rather than “revoked.” |
 | `OQ-01` → `OQ-02` | If registration auto-logs in, duplicate handling and response shape change. |
-| `OQ-17` → scope of all other decisions | If password change/reset or session management are pulled into this feature, additional OQs (password policy application, session list contract) expand. |
+| `OQ-17` → scope of all other decisions | Password change/recovery and session management remain in Features 05/06; moving them into core Authentication would require a separate scope review. |
 | `OQ-23` ↔ `OQ-16` | How session expiry is represented affects whether a refresh against an expired session is an “invalid token” or a distinct state. |
 | `OQ-05` + `OQ-06` | Both define registration validation and must be implemented together. |
 | `OQ-21` ↔ `OQ-03`, `OQ-04` | Anti-enumeration and brute-force decisions interact with login error messaging. |
@@ -256,7 +256,7 @@ The entries in this section formed the minimum decision set for freezing the Aut
 
 **Decision needed:** What are the minimum and maximum password lengths, composition rules, Unicode handling, trimming behavior, breach-check requirements, and rotation policy?
 
-**Why it matters:** Password policy is enforced at registration and will also apply to future password change/reset. It affects validation schemas, UX, hashing cost, denial-of-service resistance, and the interaction with the chosen hash algorithm (`OQ-10`).
+**Why it matters:** Password policy is enforced at registration and applies to password change/recovery. It affects validation schemas, UX, hashing cost, denial-of-service resistance, and the interaction with the chosen hash algorithm (`OQ-10`).
 
 **Options:**
 
@@ -272,7 +272,7 @@ The entries in this section formed the minimum decision set for freezing the Aut
 
 **Recommendation:** **A — minimum 12, maximum 128, no composition, no rotation, no trimming, Unicode allowed.** Justification: a length-first policy is the modern baseline, reduces weak-pattern behavior, and pairs cleanly with Argon2id. Breached-password screening can be added later without changing the core rule. If bcrypt is chosen in `OQ-10`, the 72-byte input limit must be handled explicitly (see that entry).
 
-**Technical Design impact:** **Blocking (P0).** Registration validation, tests, and the future password-change/reset policy depend on it.
+**Technical Design impact:** Blocking (P0) at decision time. The policy is resolved and is now shared by registration and the separate Feature 05 password-change and Feature 06 recovery slices.
 
 ---
 
@@ -294,7 +294,7 @@ The entries in this section formed the minimum decision set for freezing the Aut
 
 - **A** covers the overwhelming majority of real addresses, is easy to test, and matches the approved `lower(email)` uniqueness rule. It rejects rare but technically valid addresses.
 - **B** is maximally correct but complex, hard to test, and usually unnecessary for a consumer app.
-- **C** is too permissive and allows invalid data that will complicate future delivery and account recovery.
+- **C** is too permissive and allows invalid data that would complicate email delivery and account recovery.
 
 **Recommendation:** **A — pragmatic ASCII, trimmed, maximum 254 characters, lowercase identity.** Justification: it is interoperable, testable, and consistent with the approved uniqueness rule. Do not trim internal characters, and do not implement full RFC parsing in MVP. The approved spec mandates lowercase canonicalization even though the local part is technically case-sensitive.
 
@@ -360,7 +360,7 @@ The entries in this section formed the minimum decision set for freezing the Aut
 
 **Decision needed:** What exact fields belong in the `user` and `session` objects returned by login?
 
-**Why it matters:** The client must model the response, tests must assert it, and the shape must not leak secrets. It also affects consistency with the future `GET /sessions` contract.
+**Why it matters:** The client must model the response, tests must assert it, and the shape must not leak secrets. It also affects consistency with the separate Feature 06 `GET /sessions` contract.
 
 **Options:**
 
@@ -439,9 +439,11 @@ The entries in this section formed the minimum decision set for freezing the Aut
 
 **Source:** Feature specification `§17.3` `OQ-17`; `§2.3`; `§10.4`; `§14.8`.
 
-**Decision needed:** Confirm whether password change, password reset, and advanced session management are separate future features rather than part of Authentication.
+**Question at the time:** Confirm whether password change, password reset, and advanced session management are separate feature slices rather than part of Authentication.
 
-**Why it matters:** Scope determines what the Authentication Technical Design must cover, which documents must be written next, and whether the auth feature is reviewable in one slice. The main specification lists the endpoints together, but the feature slice explicitly excludes them.
+**Current status:** Resolved. Password change is Feature 05; password recovery and advanced session management are separately approved in Feature 06. The Product Owner's 2026-12-12 OQ-AS-01/OQ-AS-02 decisions supersede the earlier recovery deferral; OQ-17 remains only the core Authentication scope boundary.
+
+**Why it mattered at decision time:** Scope determined what the Authentication Technical Design should cover and whether core Authentication remained reviewable as one slice. The main specification lists the endpoints together, while the core Authentication feature excludes the separately scoped flows.
 
 **Options:**
 
@@ -455,9 +457,9 @@ The entries in this section formed the minimum decision set for freezing the Aut
 - **B** keeps the whole auth domain together but greatly expands scope, mixes core lifecycle with UX-heavy flows, and delays the first implementation.
 - **C** groups related password flows but leaves session management split and is less clean than A.
 
-**Recommendation:** **A — confirm separate features.** Justification: it matches the approved feature scope, keeps the Authentication Technical Design reviewable, and avoids specifying reset delivery or session-list UX before those requirements exist. The revocation effects already documented remain binding dependencies for the future features.
+**Decision:** **A — keep separate features.** The original rationale remains: preserve a reviewable core Authentication design and avoid duplicating feature contracts. Features 05 and 06 now define the separate change-password, recovery, and session-management behavior; the shared revocation effects remain dependencies of core Authentication.
 
-**Technical Design impact:** **Blocking (P0).** The scope of the Technical Design depends on it.
+**Technical Design impact:** This was a P0 blocker at decision time and is resolved. The core Authentication scope remains separate from Features 05 and 06.
 
 ---
 
@@ -600,7 +602,7 @@ These are detailed to the same standard but can be staged after the priority set
 
 **Decision needed:** What validation applies to `deviceId`, `label`, `platform`, and `appVersion`?
 
-**Why it matters:** Input validation, storage, the future session-list contract, and abuse resistance. The `platform` enum is already exposed in the `GET /sessions` contract.
+**Why it matters:** Input validation, storage, the separate Feature 06 session-list contract, and abuse resistance. The `platform` enum is already exposed in the `GET /sessions` contract.
 
 **Options:**
 
@@ -783,7 +785,7 @@ Record only explicit Product Owner decisions here. An empty row means the questi
 
 | OQ | Decision (option or modified option) | Rationale | Documents to update | Decided by | Date |
 |---|---|---|---|---|---|
-| `OQ-01` | Registration creates only the user and returns `201 { user }`; no session, tokens, or auto-login. | Smallest contract consistent with “Creates user”; keeps registration and login independently testable. | Main spec §2.2, §2.2.1; feature spec §4.1, §5, §14.3, §15.1 | Product Owner | 2026-12-05 |
+| `OQ-01` | Registration creates only the user and returns `201 { user }`; no session, tokens, or auto-login. | Smallest contract consistent with “Creates user”; keeps registration and login independently testable. | Main spec §2.2; feature spec §4.1, §5, §14.3, §15.1 | Product Owner | 2026-12-05 |
 | `OQ-02` | Duplicate email (any case) returns `409 EMAIL_TAKEN`; no second account and no mutation. | Correct resource-conflict semantics; mirrors the existing `409 CATEGORY_NAME_TAKEN` precedent. | Main spec §2.7; feature spec §4.1, §5.2, §12, §14.3, §15.1 | Product Owner | 2026-12-05 |
 | `OQ-03` | Unknown email and wrong password both return `401 INVALID_CREDENTIALS` with an identical response; unknown email performs a dummy hash verification. | Prevents account enumeration while preserving `UNAUTHORIZED` for access-token failures. | Main spec §2.7; feature spec §4.2, §6.4, §12, §14.4, §15.2 | Product Owner | 2026-12-05 |
 | `OQ-04` | Inactive user at login returns the same `401 INVALID_CREDENTIALS` response as `OQ-03`. | Avoids account-state disclosure and keeps login failures on one client branch. | Main spec §2.7; feature spec §4.2, §6.4, §10.8, §12, §14.4, §15.2 | Product Owner | 2026-12-05 |
@@ -794,12 +796,12 @@ Record only explicit Product Owner decisions here. An empty row means the questi
 | `OQ-09` | Absolute session lifetime is 30 days; refresh tokens expire at session expiry; rotation does not extend the session. | Balances mobile convenience with rotation/reuse detection and a single absolute boundary. | Main spec §1.3, §1.4, §2.1; feature spec §4.2, §6.2, §7.2, §10.6 | Product Owner | 2026-12-05 |
 | `OQ-10` | Password hashing uses Argon2id with parameters encoded in the stored hash; rehash on successful login when parameters change. | Memory-hard, avoids bcrypt’s 72-byte limit, and supports parameter upgrades. | Main spec §1.2; feature spec §4.1, §5.4, §11, §13 | Product Owner | 2026-12-05 |
 | `OQ-11` | | | | | |
-| `OQ-12` | Login returns the minimal explicit `user` and `session` fields defined in §14.4; no revoked fields on a new session; no hashes, raw secrets, or locale. | Keeps the payload lean and stable while satisfying the approved top-level keys. | Main spec §2.2.1; feature spec §4.2, §14.4, §15.2 | Product Owner | 2026-12-05 |
+| `OQ-12` | Login returns the minimal explicit `user` and `session` fields defined in §14.4; no revoked fields on a new session; no hashes, raw secrets, or locale. | Keeps the payload lean and stable while satisfying the approved top-level keys. | Main spec §2.2.2; feature spec §4.2, §14.4, §15.2 | Product Owner | 2026-12-05 |
 | `OQ-13` | Error envelope is `{ error: { code, message, details? } }` with `application/json`. | Matches the existing backend convention and gives the client a stable machine-readable code. | Main spec §2.7; feature spec §4.5, §12.3 | Product Owner | 2026-12-05 |
 | `OQ-14` | | | | | |
 | `OQ-15` | | | | | |
 | `OQ-16` | A revoked or expired session on a non-reuse refresh attempt returns `401 INVALID_REFRESH_TOKEN`; revocation reason is recorded server-side. | Client action is identical to other refresh failures; avoids falsely signaling compromise. | Main spec §2.7; feature spec §4.3, §8.2, §12, §14.5, §15.4 | Product Owner | 2026-12-05 |
-| `OQ-17` | Password change, password reset, and advanced session management are separate future features. | Keeps the Authentication slice reviewable; their revocation effects remain documented dependencies. | Main spec §2.2; feature spec §2.3, §14.8 | Product Owner | 2026-12-05 |
+| `OQ-17` | Password change, password recovery, and advanced session management are separate from core Authentication; Features 05 and 06 own their approved contracts. | Keeps the Authentication slice reviewable; shared revocation effects remain documented dependencies. | Main spec §2.2; feature spec §2.3, §14.8; Feature 06 OQ-AS-01/OQ-AS-02 | Product Owner | 2026-12-05 (scope; recovery delivery/lifecycle 2026-12-12) |
 | `OQ-18` | | | | | |
 | `OQ-19` | | | | | |
 | `OQ-20` | An already-issued access token remains valid until its original `exp` after user deactivation; access-token validation does not consult user active state. An inactive user cannot refresh: `401 INVALID_REFRESH_TOKEN`, no new pair, and no token renewal while inactive. | Preserves the approved access-token window and keeps access-token validation stateless; gives the client one refresh-failure branch. No new code/status. | Main spec §1.2, §2.1, §2.2, §2.7, §6, §7; feature spec §4.3, §7, §8.1–8.2, §10, §12, §13, §14.5, §14.7, §15, §17.3–17.4, §20 | Product Owner | 2026-12-05 |

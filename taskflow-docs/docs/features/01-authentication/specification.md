@@ -12,7 +12,7 @@
 
 > **Authority note.** This document defines the product behavior of the Authentication feature. It is subordinate to the approved main specification in `docs/specification.md`. If this document and the main specification conflict, the main specification wins and this document must be corrected. This document does not replace the main specification and does not restate unrelated Task, Category, Dashboard, or session-management features.
 
-> **Scope note.** The approved main specification defines authentication-related endpoints including password change, password reset, and session listing/revocation. This feature specification covers the core authentication lifecycle only. Password recovery, password change, and advanced session management remain outside this core scope as separate feature slices, per §2.3; password change is now specified separately in Feature 05.
+> **Scope note.** The approved main specification defines authentication-related endpoints including password change, password reset, and session listing/revocation. This feature specification covers the core authentication lifecycle only. Password recovery, password change, and advanced session management remain outside this core scope as separate feature slices, per §2.3. Password change is specified in Feature 05; recovery is approved and specified in Feature 06 (superseding its earlier deferral); session management is also owned by Feature 06.
 
 ---
 
@@ -98,7 +98,7 @@ Authentication does not define product features outside login/session lifecycle,
 
 The following are **not** specified by this feature document:
 
-- Password recovery/reset: `POST /auth/password/reset/request` and `POST /auth/password/reset/confirm`, reset-token delivery, reset UX, and reset-specific messages.
+- Password recovery/reset: `POST /auth/password/reset/request` and `POST /auth/password/reset/confirm`, reset-token delivery, reset UX, and reset-specific messages (specified and implemented as the separate Feature 06 recovery slice).
 - Password change: `POST /auth/password/change`, including its user-facing flow; the separate Feature 05 specification now defines the approved request outcomes and applies the existing password policy.
 - Advanced session management: `GET /sessions`, `DELETE /sessions/:sessionId`, `POST /sessions/revoke-all`, session-list UI, per-device revocation UI, and pagination/cursor behavior.
 - Profile/account settings, email change, account deletion, avatar, and display-name editing after registration.
@@ -108,9 +108,9 @@ The following are **not** specified by this feature document:
 - Database schema, Prisma models/migrations, module structure, library selection, cryptographic implementation, rate-limiting implementation, audit storage implementation, and deployment/TLS termination (Technical Design).
 - Any endpoint or behavior not defined in the approved main specification.
 
-### 2.3 Scope Split Requiring Product-Owner Confirmation
+### 2.3 Confirmed Scope Split
 
-The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not make them part of this core Authentication feature. Password change is specified separately in [`../05-password-change/specification.md`](../05-password-change/specification.md); password reset/recovery is deferred in Feature 06, and session listing/revocation is implemented as the approved Feature 06 session-management slice.
+The main specification places password change, password reset, and session listing/revocation under its “Auth / Session Endpoints” table. That does not make them part of this core Authentication feature. Password change is specified separately in [`../05-password-change/specification.md`](../05-password-change/specification.md); password reset/recovery and session listing/revocation are implemented in Feature 06. The approved recovery contract supersedes the earlier Feature 06 deferral.
 
 This document therefore treats them as separate feature slices because:
 
@@ -118,7 +118,7 @@ This document therefore treats them as separate feature slices because:
 2. The request explicitly asks to keep password recovery and advanced session management out of scope where they are separate features.
 3. Including them here would duplicate their standalone feature specifications and expand this document beyond its approved slice.
 
-**Confirmed (OQ-17):** The Product Owner confirmed that password change, password reset, and advanced session management are separate features, not part of this core Authentication feature. Password change is covered by the standalone Feature 05 specification; approved session listing/revocation is implemented under Feature 06, while password recovery remains deferred pending delivery and token-lifecycle decisions. The main specification’s endpoint contracts remain authoritative; only their authentication-side revocation effects are dependencies here.
+**Confirmed (OQ-17):** The Product Owner confirmed that password change, password reset, and advanced session management are separate features, not part of this core Authentication feature. Password change is covered by Feature 05; password recovery and approved session listing/revocation are covered by Feature 06. The Product Owner approved recovery delivery and token-lifecycle decisions on 2026-12-12, superseding the earlier deferral. The main specification’s endpoint contracts remain authoritative; only their authentication-side revocation effects are dependencies here.
 
 Authentication still defines the **revocation effects** that those separate flows depend on:
 
@@ -142,7 +142,7 @@ Authentication still defines the **revocation effects** that those separate flow
 | US-AUTH-07 | As a user, I want to log out and have my refresh capability revoked immediately. | AC-OUT-01 … AC-OUT-03 |
 | US-AUTH-08 | As a user, I want to be sent back to login when my refresh token is invalid, expired, revoked, or compromised. | AC-REF-07, AC-ERR-05 |
 | US-AUTH-09 | As a user with multiple devices, I want each login to have its own session so that one device does not silently replace another. | AC-SESS-01, AC-SESS-02 |
-| US-AUTH-10 | As a user whose session is revoked by a future password or session-management flow, I want the app to require re-authentication when refresh is no longer possible. | AC-SESS-05, AC-SESS-06 |
+| US-AUTH-10 | As a user whose session is revoked by a Feature 05 or Feature 06 security action, I want the app to require re-authentication when refresh is no longer possible. | AC-SESS-05, AC-SESS-06 |
 
 ---
 
@@ -159,7 +159,7 @@ Authentication still defines the **revocation effects** that those separate flow
 | FR-AUTH-005 | A successful registration MUST create an active user (`is_active = true`). The approved spec defines no email-verification step. | Main spec §1.2 (derived) |
 | FR-AUTH-006 | A password MUST be stored only as a one-way Argon2id hash. Hash parameters MUST be encoded in the stored hash string, and a successful login MUST rehash the password when the current configured parameters differ from the stored parameters (decided OQ-10). | Main spec §1.2 |
 | FR-AUTH-007 | Registration MUST NOT create a second account for an email that differs only by letter case. A duplicate-registration attempt MUST be rejected with `409 EMAIL_TAKEN` and MUST NOT create another account, update the existing account, or overwrite it (decided OQ-02). | Main spec §1.2, §2.7 |
-| FR-AUTH-008 | Registration MUST create only the user. It MUST return `201 { user }` and MUST NOT create a session, issue tokens, or auto-login the user (decided OQ-01). | Main spec §2.2, §2.2.1 |
+| FR-AUTH-008 | Registration MUST create only the user. It MUST return `201 { user }` and MUST NOT create a session, issue tokens, or auto-login the user (decided OQ-01). | Main spec §2.2 |
 
 ### 4.2 Login and Session Establishment
 
@@ -169,7 +169,7 @@ Authentication still defines the **revocation effects** that those separate flow
 | FR-AUTH-010 | Login MUST validate credentials and MUST reject users whose `is_active` is false. Unknown email, wrong password, and inactive user MUST all return the same `401 INVALID_CREDENTIALS` response. For an unknown email, the server MUST still perform a dummy password-hash verification to reduce timing differences (decided OQ-03, OQ-04). | Main spec §1.2, §1.4, §2.7 |
 | FR-AUTH-011 | A successful login MUST create a new `user_sessions` row and an initial `refresh_tokens` row in a single database transaction. The initial token MUST start a new token family with null parent/replaced references. On a uniqueness/index conflict the transaction MUST roll back and fail safely with no partial state. | Main spec §1.4 |
 | FR-AUTH-012 | The new session MUST have a server-managed absolute expiry (`expires_at`) set to 30 days from login. Refresh tokens MUST expire at session expiry, and rotation MUST NOT extend the absolute session (decided OQ-09). | Main spec §1.3, §1.4, §2.1 |
-| FR-AUTH-013 | Login MUST return `{ accessToken, refreshToken, session, user }` on success, with the exact `session` and `user` field sets defined in §14.4 (decided OQ-12). | Main spec §2.2, §2.2.1 |
+| FR-AUTH-013 | Login MUST return `{ accessToken, refreshToken, session, user }` on success, with the exact `session` and `user` field sets defined in §14.4 (decided OQ-12). | Main spec §2.2, §2.2.2 |
 | FR-AUTH-014 | A successful login MUST NOT revoke existing sessions unless the approved spec says so. Multiple sessions per user are supported by the approved model. | Main spec §1.3, §2.2 (derived) |
 
 ### 4.3 Access and Refresh Tokens
@@ -361,7 +361,7 @@ The approved enums are authoritative (main spec §1.1). Authentication uses them
 | Explicit session revocation (Feature 06) | `REVOKE` | `REVOKE` | Implemented outside core Authentication; effect defined by main spec. |
 | Revoke-all (Feature 06) | `REVOKE_ALL` | `REVOKE_ALL` | Implemented separately; current session excluded (locked decision). |
 | Password change (Feature 05) | `PASSWORD_CHANGE` | `PASSWORD_CHANGE` | Implemented separately; other sessions only; current remains. |
-| Password reset/recovery (Feature 06; deferred) | `PASSWORD_RESET` | `PASSWORD_RESET` | All sessions after delivery and token-lifecycle decisions are approved. |
+| Password reset/recovery (Feature 06; approved) | `PASSWORD_RESET` | `PASSWORD_RESET` | All sessions atomically revoked on successful reset; access JWTs remain valid until expiry. |
 | Reuse detected | `REUSE_DETECTED` | `REUSE_DETECTED` | Affected family/session. |
 | Administrative action | `ADMIN` | `ADMIN` | No admin flow is defined in MVP. |
 | Refresh-token expiry | No approved session revocation event | `EXPIRED` | The approved spec marks expired state-active **refresh tokens** as `EXPIRED` (`main spec §1.4`). It does not explicitly authorize mutating a session row or recording an `EXPIRED` session revocation solely because the session expired (see §10.6, OQ-23). |
@@ -501,7 +501,7 @@ Access-token validation is separate: an unexpired access token remains usable un
 
 - Multiple sessions per user are supported (derived from the approved model and revoke-all rule).
 - The current session is the one whose id matches the access token’s `sid`.
-- A future `GET /sessions` response uses `isCurrent = true` when `session.id == accessToken.sid` (main spec §2.3). The endpoint itself is out of scope here.
+- The Feature 06 `GET /sessions` response uses `isCurrent = true` when `session.id == accessToken.sid` (main spec §2.3). The endpoint itself remains outside this core feature.
 - Each session has its own refresh-token family/lineage.
 
 ### 10.4 Revocation Effects
@@ -510,16 +510,16 @@ Access-token validation is separate: an unexpired access token remains usable un
 |---|---|---|---|
 | Logout (current session) | Revoked immediately with `LOGOUT`. | Valid until TTL. | Revoked with `LOGOUT`. |
 | Reuse detection | Family/session tokens revoked with `REUSE_DETECTED`. | Valid until TTL. | Revoked with `REUSE_DETECTED`. |
-| Future explicit revoke | Revoked with `REVOKE`. | Valid until TTL. | Revoked. |
-| Future revoke-all | All sessions except current revoked with `REVOKE_ALL`. | Valid until TTL. | Other sessions revoked. |
-| Future password change | Other sessions revoked with `PASSWORD_CHANGE`. | Valid until TTL. | Current session remains. |
-| Future password reset | All sessions revoked with `PASSWORD_RESET`. | Valid until TTL. | All sessions revoked. |
+| Explicit session revoke (Feature 06) | Revoked with `REVOKE`. | Valid until TTL. | Revoked. |
+| Revoke-all (Feature 06) | All sessions except current revoked with `REVOKE_ALL`. | Valid until TTL. | Other sessions revoked. |
+| Password change (Feature 05) | Other sessions revoked with `PASSWORD_CHANGE`. | Valid until TTL. | Current session remains. |
+| Password reset (Feature 06) | All sessions revoked with `PASSWORD_RESET`. | Valid until TTL. | All sessions revoked. |
 | User deactivation | Rejected with `401 INVALID_REFRESH_TOKEN`; no new pair may be issued while the user is inactive (OQ-20). | Valid until access-token TTL. | Must not renew tokens; OQ-20 does not require a session-row revocation event or reason. |
 | Session expiry | Refresh rejected with `INVALID_REFRESH_TOKEN` for non-reuse (OQ-16); expired state-active token marked `EXPIRED`. | Valid until access-token TTL. | Expired by `expires_at`; session revocation marking remains unresolved (OQ-23). |
 
 ### 10.5 Locked Revoke-All Constraint
 
-Even though the revoke-all endpoint is out of scope for this feature, the authentication/session model MUST preserve the locked decision: **revoke-all sessions revokes every session except the current session** (main spec §0, §2.2). Future implementations must not revoke the current session when handling revoke-all.
+The revoke-all endpoint is owned by Feature 06 and remains outside this core feature. Its implementation MUST preserve the locked decision: **revoke-all sessions revokes every session except the current session** (main spec §0, §2.2).
 
 ### 10.6 Session Expiry
 
@@ -631,7 +631,7 @@ The error envelope is `{ "error": { "code", "message", "details"? } }` with `app
 
 - Error responses MUST NOT contain password values, password hashes, raw refresh tokens, refresh-token hashes, signing secrets, SQL, stack traces, or internal identifiers beyond approved ids.
 - Invalid-login responses MUST be identical for unknown email, wrong password, and inactive user (decided OQ-03, OQ-04). Account enumeration protection is required.
-- Password-reset “generic success” is referenced only as an out-of-scope future behavior (main spec §2.2).
+- Password-reset “generic success” is defined by the main spec §2.2 and Feature 06; it remains outside this core Authentication feature.
 
 ---
 
@@ -837,16 +837,16 @@ For any future protected endpoint:
 
 ### 14.8 Out-of-Scope Endpoints Referenced by the Main Specification
 
-These are **not specified here** and must not be treated as implemented by this feature:
+These are **not specified here** and must not be treated as part of the core Authentication feature:
 
-- `POST /api/v1/auth/password/change`
-- `POST /api/v1/auth/password/reset/request`
-- `POST /api/v1/auth/password/reset/confirm`
-- `GET /api/v1/sessions`
-- `DELETE /api/v1/sessions/:sessionId`
-- `POST /api/v1/sessions/revoke-all`
+- `POST /api/v1/auth/password/change` — standalone Feature 05.
+- `POST /api/v1/auth/password/reset/request` — approved Feature 06.
+- `POST /api/v1/auth/password/reset/confirm` — approved Feature 06.
+- `GET /api/v1/sessions` — Feature 06 session management.
+- `DELETE /api/v1/sessions/:sessionId` — Feature 06 session management.
+- `POST /api/v1/sessions/revoke-all` — Feature 06 session management.
 
-The core Authentication feature does not implement these separate flows. Their approved contracts and feature status are tracked in the main specification and, for password recovery/session management, [`../06-account-security-management/specification.md`](../06-account-security-management/specification.md). Authentication-side revocation effects remain dependencies in §2.3 and §10.4; Feature 06 explicitly blocks recovery delivery/token lifecycle until Product Owner approval.
+The core Authentication feature does not own these separate flows. Their approved contracts and feature status are tracked in the main specification and [`../06-account-security-management/specification.md`](../06-account-security-management/specification.md). Authentication-side revocation effects remain dependencies in §2.3 and §10.4. Recovery delivery and token lifecycle were approved by the Product Owner on 2026-12-12, superseding the earlier deferral.
 
 ---
 
@@ -911,8 +911,8 @@ All criteria are written from the user/product perspective and must be verifiabl
 - [ ] **AC-SESS-02** Given multiple logins for one user, then each has a distinct session and refresh-token family; none silently replaces another.
 - [ ] **AC-SESS-03** Given a session that is revoked or expired, when refresh is attempted, then the request is rejected and no new access/refresh pair is issued.
 - [ ] **AC-SESS-04** Given an authentication/session operation for one user, then no session or refresh token belonging to another user can be used or observed.
-- [ ] **AC-SESS-05** Given a future revoke-all operation, then every active session **except the current session** is revoked, and the current session remains valid. *(Endpoint out of scope; locked constraint.)*
-- [ ] **AC-SESS-06** Given a future password change, then other sessions are revoked with `PASSWORD_CHANGE` and the current session remains. Given a future password reset, then all sessions are revoked with `PASSWORD_RESET`. *(Flows out of scope; effects are dependencies.)*
+- [ ] **AC-SESS-05** Given Feature 06's revoke-all operation, then every active session **except the current session** is revoked, and the current session remains valid. *(Endpoint is owned by Feature 06; the locked constraint is a dependency here.)*
+- [ ] **AC-SESS-06** Given a successful Feature 05 password change, then other sessions are revoked with `PASSWORD_CHANGE` and the current session remains. Given a successful Feature 06 password reset, then all sessions are revoked with `PASSWORD_RESET`. *(Separate feature contracts; revocation effects are dependencies here.)*
 - [ ] **AC-SESS-07** Given a session whose refresh tokens are revoked, then existing access tokens remain valid until TTL and the client re-authenticates when refresh fails.
 
 ### 15.7 Validation and Errors
@@ -1046,7 +1046,7 @@ The following ambiguities were found in the approved specification or arise from
 | OQ-02 | What status/code is returned for a duplicate email? | User-facing error and client handling; approved error table has no email-conflict code. | **Decided:** `409 EMAIL_TA error table has no email-conflict code. | **Decided:** `409 EMAIL_TAKEN`, identical for case variants; added to main spec §2.7. | **Resolved.** |
 | OQ-03 | What status/code/message is returned for invalid login credentials? Must unknown email and wrong password be indistinguishable? | Login error contract and account-enumeration protection. | **Decided:** `401 INVALID_CREDENTIALS`; identical for unknown email and wrong password; dummy hash verification for unknown email. | **Resolved.** |
 | OQ-04 | What status/code is returned for an inactive user at login? | Login failure contract. | **Decided:** the same `401 INVALID_CREDENTIALS` as OQ-03; do not disclose account state. | **Resolved.** |
-| OQ-05 | What is the password policy (minimum length, complexity, maximum, breach checks)? | Validation and security; affects registration and future password change/reset. | **Decided:** 12–128 characters; Unicode allowed; no composition rules; no rotation; no trimming/alteration; breached-password screening deferred. | **Resolved.** |
+| OQ-05 | What is the password policy (minimum length, complexity, maximum, breach checks)? | Validation and security; applies to registration and the separate password-change/recovery flows. | **Decided:** 12–128 characters; Unicode allowed; no composition rules; no rotation; no trimming/alteration; breached-password screening deferred. | **Resolved.** |
 | OQ-06 | What email format, maximum length, and trimming rules apply? | Validation and canonicalization; affects uniqueness. | **Decided:** trim surrounding whitespace; exactly one `@`; non-empty local part/domain; dot in domain; no spaces/control characters; max 254; lowercase identity. | **Resolved.** |
 | OQ-07 | What is the maximum `displayName` length and are there character restrictions? | Validation and storage. | No approved limit. Proposed 1–100 code points after trim; reject control characters. | Before UI validation. |
 | OQ-08 | What is the exact access-token TTL? | Client refresh scheduling and security. | Any value ≤15 minutes (approved max); design may select within the bound. | No — bounded by 15m. |
@@ -1128,7 +1128,7 @@ The following main-spec areas are intentionally **not** covered: §3 normalizati
 | Timezone defaults to `Asia/Tehran` and is IANA-validated. | Consistent (main spec §1.2). |
 | Email uniqueness is case-insensitive via `lower(email)`. | Consistent (main spec §1.2). |
 | Password storage uses Argon2id with parameters encoded in the hash and rehash-on-login. | Consistent (main spec §1.2; decided OQ-10). |
-| Registration returns `201 { user }` only and does not auto-login. | Consistent (main spec §2.2.1; decided OQ-01). |
+| Registration returns `201 { user }` only and does not auto-login. | Consistent (main spec §2.2; decided OQ-01). |
 | Duplicate registration returns `409 EMAIL_TAKEN`; invalid/inactive login returns identical `401 INVALID_CREDENTIALS`. | Consistent (main spec §2.7; decided OQ-02, OQ-03, OQ-04). |
 | Session lifetime is 30 days; refresh expires with the session; rotation does not extend it. | Consistent (main spec §1.3, §1.4, §2.1; decided OQ-09). |
 | Error envelope is `{ error: { code, message, details? } }`. | Consistent (main spec §2.7; decided OQ-13). |

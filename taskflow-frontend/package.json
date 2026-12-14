@@ -11,6 +11,7 @@
     "lint": "expo lint",
     "typecheck": "tsc --noEmit",
     "test": "jest --runInBand",
+    "test:web": "jest --runInBand --preset jest-expo/web --testMatch '**/__tests__/**/*.test.web.ts?(x)'",
     "test:watch": "jest --watch",
     "build": "expo export --platform web"
   },

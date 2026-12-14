@@ -6,13 +6,14 @@ import { errorHandler } from "./middleware/error-handler";
 import { requireJsonContentType } from "./middleware/require-json-content-type";
 import { notFoundHandler } from "./middleware/not-found";
 import { healthRouter } from "./modules/health/health.routes";
-import { authRouter } from "./modules/auth/auth.routes";
+import { authRouter, createAuthRouter } from "./modules/auth/auth.routes";
+import type { AuthService } from "./modules/auth/auth.service";
 import { categoriesRouter } from "./modules/categories/categories.routes";
 import { tasksRouter } from "./modules/tasks/tasks.routes";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes";
 import { sessionsRouter } from "./modules/sessions/sessions.routes";
 
-export function createApp(): Express {
+export function createApp(options: { authService?: AuthService } = {}): Express {
   const app = express();
 
   app.disable("x-powered-by");
@@ -23,7 +24,10 @@ export function createApp(): Express {
   app.use(express.json({ limit: "1mb" }));
 
   app.use("/health", healthRouter);
-  app.use("/api/v1/auth", authRouter);
+  app.use(
+    "/api/v1/auth",
+    options.authService ? createAuthRouter(options.authService) : authRouter,
+  );
   app.use("/api/v1", sessionsRouter);
   app.use("/api/v1/categories", categoriesRouter);
   app.use("/api/v1/dashboard", dashboardRouter);

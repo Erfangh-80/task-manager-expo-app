@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Feature | `06-account-security-management` |
-| Status | **Session-management decisions recorded; password-recovery decisions explicitly deferred** |
+| Status | **Session-management and password-recovery decisions approved; implementation tracked in the feature specification and technical design** |
 | Product source of truth | [`docs/specification.md`](../../specification.md) |
 | Feature requirements | [`specification.md`](specification.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
@@ -15,42 +15,40 @@
 
 ## 1. Feature 06 scope
 
-**Decision:** Feature 06 is Account Security Management: advanced session listing and revocation, plus password reset/recovery only after its missing delivery and lifecycle decisions are approved.
+**Decision:** Feature 06 is Account Security Management: advanced session listing/revocation and an end-to-end password-recovery flow.
 
-**Basis:** Authentication OQ-17 separates password reset and session management from core Authentication and Feature 05 Password Change. The main specification already contains endpoint sketches and revocation dependencies for both capabilities, but does not fully specify recovery.
+**Basis:** Authentication OQ-17 separates password reset and session management from core Authentication and Feature 05 Password Change. On 2026-12-12, the Product Owner approved the recovery delivery, lifecycle, public response, and test-seam decisions recorded below. Those decisions supersede the earlier explicit deferral.
 
-**Implementation consequence:** Implement the approved session-management slice. Do not implement or expose a partial password-recovery flow until the decisions in §§2–3 are resolved. The main specification remains the source of approved contracts; this file records Feature 06-specific outcomes and blockers.
+**Implementation consequence:** Implement both the approved session-management slice and password recovery. The main specification remains the source of shared API/authentication contracts; this file records Feature 06-specific outcomes.
 
 ---
 
-## 2. Password recovery — explicitly deferred
+## 2. Password recovery — approved 2026-12-12
 
 ### OQ-AS-01 — Delivery channel and user flow
 
 **Decision needed:** How does the user receive the reset token, and how does it reach the confirmation endpoint?
 
-**Decision (Product Owner, 2026-12-12):** **Defer recovery delivery and UI.** No delivery channel, sender/provider, link/code UX, or destination route is approved. Do not add email delivery or an alternative delivery mechanism. The endpoint sketches in the main specification are not sufficient to make recovery usable end to end.
+**Decision (Product Owner, 2026-12-12):** Send password-reset links by email through a provider-neutral Nodemailer SMTP adapter. SMTP host, port, TLS mode, optional authentication, sender address/name, and the reset-link base URL are environment configuration; do not choose or hardcode a provider or credentials. Deliver both HTML and plain-text templates. The app handles the link on its existing `taskflow` custom scheme at `/password-reset-confirm` (default base `taskflow://password-reset-confirm`); the request route is `/password-reset`. An HTTPS link base is permitted when the deployment configures its own app/web association. The unauthenticated app provides email-request, generic confirmation, link handling, password/confirmation entry, and recovery navigation in Persian-first RTL and English LTR using existing themes.
 
-**Blocking impact:** No reset-request UI, delivery adapter, email/provider integration, deep link, code-entry screen, or reset endpoint is implemented in Feature 06.
+**Implementation consequence:** A syntactically valid email request always receives the same `202` response body and status whether or not an active account exists. Known active accounts are sent a link asynchronously so SMTP latency/failure is not reflected in the public response; delivery failures are logged only as a generic event, without email addresses, tokens, hashes, or SMTP error details. The client displays the same localized confirmation for every valid request. SMTP credentials are never required by automated tests.
 
 ### OQ-AS-02 — Token lifecycle and storage
 
 **Decision needed:** What are the reset token TTL, storage representation, single-use/reuse behavior, multiple-outstanding-token policy, and invalidation/replacement rules?
 
-**Decision (Product Owner, 2026-12-12):** **Defer token-lifecycle decisions.** The proposed 30-minute, single-use, hash-at-rest, previous-token-invalidation default was not selected. No reset-token lifecycle may be inferred or implemented.
+**Decision (Product Owner, 2026-12-12):** Generate 256-bit cryptographically random tokens; store only their SHA-256 hashes. Tokens expire after 30 minutes by default; `AUTH_PASSWORD_RESET_TOKEN_TTL` may configure 1 minute through 24 hours. Each new request invalidates all previous unused tokens for that account before creating one replacement, leaving at most one active token. Confirmation is single-use. Invalid, expired, used, invalidated, and unknown tokens share `400 INVALID_PASSWORD_RESET_TOKEN`; success is `204 No Content`.
 
-**Blocking impact:** Do not add a reset-token table/model/migration, token issuance/consumption, confirmation behavior, or lifecycle-dependent tests until the exact rules are approved.
+**Implementation consequence:** Issuance invalidation and token creation occur atomically. Confirmation atomically consumes the token, replaces the password hash, invalidates remaining unused reset tokens, and revokes every session plus state-active refresh-token capability with `PASSWORD_RESET`. Reset and login/refresh/password-change operations share the existing user-scoped advisory-lock discipline. Already-issued access tokens remain valid until `exp`; clients must sign in again when refresh fails or access expires.
 
-### Approved recovery dependencies retained
+### Approved recovery API outcomes retained and completed
 
-The following existing main-spec contracts are not reopened:
+- Request body `{ email }`; `202 { "message": "If an account exists for that email address, a reset link will be sent." }` for every syntactically valid email.
+- Confirmation body `{ token, newPassword }`; the existing 12–128 Unicode-code-point password policy applies without trimming or alteration.
+- Successful confirmation returns `204` with an empty body. All invalid/expired/used/invalidated/unknown tokens return the same `400 INVALID_PASSWORD_RESET_TOKEN` envelope.
+- Schema-invalid requests continue to use the shared `400 VALIDATION_ERROR` envelope.
 
-- Request body `{ email }` with a generic success response.
-- Confirmation body `{ token, newPassword }`.
-- The existing password policy applies to `newPassword`.
-- On successful reset, password update and revocation of all sessions/state-active refresh-token capability use `PASSWORD_RESET` in one transaction. Already-issued access tokens remain valid until `exp`.
-
-These dependencies do not resolve OQ-AS-01 or OQ-AS-02. Request/confirm response statuses, generic-response shape, anti-enumeration details, delivery UX, and token lifecycle must be completed in an approved decision update before recovery ships.
+These decisions supersede the prior deferral recorded earlier on 2026-12-12; no provider or SMTP credential is selected by this product decision.
 
 ---
 
@@ -97,8 +95,8 @@ These dependencies do not resolve OQ-AS-01 or OQ-AS-02. Request/confirm response
 
 ## 5. Resolution checklist
 
-- [ ] OQ-AS-01 — recovery delivery channel, provider/sender, and app/web link or code flow.
-- [ ] OQ-AS-02 — token TTL, storage, single-use/reuse, outstanding-token, and invalidation rules.
-- [ ] Freeze remaining reset request/confirmation response and anti-enumeration outcomes.
+- [x] OQ-AS-01 — SMTP email delivery, provider-neutral configuration, link destination, generic request behavior, and localized app flow.
+- [x] OQ-AS-02 — 30-minute configurable expiry, hash-at-rest, single-use, one active token per user, and prior-token invalidation.
+- [x] Freeze request/confirmation status, body, validation, anti-enumeration, and token-error outcomes.
 - [x] OQ-AS-03 — individual DELETE, expired/revoked, ownership, current-session, and count semantics.
 - [x] OQ-AS-04 — backend/frontend public test seams.

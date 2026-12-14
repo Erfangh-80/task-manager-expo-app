@@ -29,6 +29,14 @@ vi.mock("../../src/modules/auth/auth.controller", () => ({
     _request: unknown,
     response: { status(code: number): { send(): void } },
   ) => response.status(204).send(),
+  requestPasswordReset: (
+    _request: unknown,
+    response: { status(code: number): { json(body: unknown): void } },
+  ) => response.status(202).json({ accepted: true }),
+  confirmPasswordReset: (
+    _request: unknown,
+    response: { status(code: number): { send(): void } },
+  ) => response.status(204).send(),
 }));
 
 import { authRouter } from "../../src/modules/auth/auth.routes";
@@ -42,6 +50,8 @@ const publicRoutes = [
   { path: "/register", status: 201 },
   { path: "/login", status: 200 },
   { path: "/refresh", status: 200 },
+  { path: "/password/reset/request", status: 202 },
+  { path: "/password/reset/confirm", status: 204 },
 ] as const;
 
 describe("public authentication rate limit", () => {

@@ -8,6 +8,8 @@ export interface RefreshReuseAuditEvent {
 
 export interface AuthAudit {
   refreshReuseDetected(event: Omit<RefreshReuseAuditEvent, "event" | "timestamp">): void;
+  passwordResetEmailDeliveryFailed?(): void;
+  passwordResetRequestProcessingFailed?(): void;
 }
 
 /**
@@ -24,11 +26,21 @@ export function createConsoleAuthAudit(): AuthAudit {
       };
       console.warn("[taskflow-auth]", JSON.stringify(payload));
     },
+    passwordResetEmailDeliveryFailed: () => {
+      // Deliberately omit recipient, reset URL/token, SMTP error, and credentials.
+      console.warn("[taskflow-auth] password_reset_email_delivery_failed");
+    },
+    passwordResetRequestProcessingFailed: () => {
+      // Do not reveal whether the request matched a user or why persistence failed.
+      console.warn("[taskflow-auth] password_reset_request_processing_failed");
+    },
   };
 }
 
 export function createNoopAuthAudit(): AuthAudit {
   return {
     refreshReuseDetected: () => undefined,
+    passwordResetEmailDeliveryFailed: () => undefined,
+    passwordResetRequestProcessingFailed: () => undefined,
   };
 }

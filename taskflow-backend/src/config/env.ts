@@ -90,6 +90,125 @@ export function parseAccessTokenTtl(value: string): number {
   return seconds;
 }
 
+const MIN_PASSWORD_RESET_TTL_SECONDS = 60;
+const MAX_PASSWORD_RESET_TTL_SECONDS = 24 * 60 * 60;
+
+/** Parses and bounds password-reset expiry configuration to 1 minute–24 hours. */
+export function parsePasswordResetTokenTtl(value: string): number {
+  const match = TTL_PATTERN.exec(value.trim());
+
+  if (!match) {
+    throw new Error(
+      "AUTH_PASSWORD_RESET_TOKEN_TTL must be an integer followed by s, m, or h (for example 30m)",
+    );
+  }
+
+  const amount = Number.parseInt(match[1] ?? "", 10);
+  const unit = match[2] ?? "";
+  const seconds = amount * (TTL_MULTIPLIERS[unit] ?? 0);
+
+  if (
+    !Number.isSafeInteger(seconds) ||
+    seconds < MIN_PASSWORD_RESET_TTL_SECONDS ||
+    seconds > MAX_PASSWORD_RESET_TTL_SECONDS
+  ) {
+    throw new Error(
+      "AUTH_PASSWORD_RESET_TOKEN_TTL must be between 1 minute and 24 hours",
+    );
+  }
+
+  return seconds;
+}
+
+export function parsePasswordResetUrl(value: string): string {
+  let parsed: URL;
+
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error("AUTH_PASSWORD_RESET_URL must be an absolute URL");
+  }
+
+  if (
+    !["http:", "https:", "taskflow:"].includes(parsed.protocol) ||
+    !parsed.hostname ||
+    parsed.username.length > 0 ||
+    parsed.password.length > 0 ||
+    parsed.hash.length > 0
+  ) {
+    throw new Error(
+      "AUTH_PASSWORD_RESET_URL must use http, https, or the taskflow scheme without credentials or fragments",
+    );
+  }
+
+  return value;
+}
+
+function optionalNonEmptyString() {
+  return z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim().length === 0 ? undefined : value,
+    z.string().trim().min(1).optional(),
+  );
+}
+
+function optionalSecretString() {
+  return z.preprocess(
+    (value) => (typeof value === "string" && value.length === 0 ? undefined : value),
+    z.string().optional(),
+  );
+}
+
+const smtpSecureSchema = z.preprocess((value) => {
+  if (value === undefined || value === null || value === "") {
+    return false;
+  }
+
+  if (value === "true") {
+    return true;
+  }
+
+  if (value === "false") {
+    return false;
+  }
+
+  return value;
+}, z.boolean().default(false));
+
+const passwordResetTokenTtlSchema = z
+  .string()
+  .default("30m")
+  .superRefine((value, ctx) => {
+    try {
+      parsePasswordResetTokenTtl(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Invalid password reset token TTL",
+      });
+    }
+  })
+  .transform((value) => parsePasswordResetTokenTtl(value));
+
+const passwordResetUrlSchema = z
+  .string()
+  .trim()
+  .default("taskflow://password-reset-confirm")
+  .superRefine((value, ctx) => {
+    try {
+      parsePasswordResetUrl(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          error instanceof Error ? error.message : "Invalid password reset URL",
+      });
+    }
+  });
+
 const accessTokenTtlSchema = z
   .string()
   .default("15m")
@@ -129,6 +248,23 @@ const envSchema = z
       .string()
       .min(32, "AUTH_REFRESH_TOKEN_SECRET must be at least 32 characters"),
     AUTH_ACCESS_TOKEN_TTL: accessTokenTtlSchema,
+    AUTH_PASSWORD_RESET_TOKEN_TTL: passwordResetTokenTtlSchema,
+    AUTH_PASSWORD_RESET_URL: passwordResetUrlSchema,
+    SMTP_HOST: optionalNonEmptyString(),
+    SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
+    SMTP_SECURE: smtpSecureSchema,
+    SMTP_AUTH_USER: optionalNonEmptyString(),
+    SMTP_AUTH_PASSWORD: optionalSecretString(),
+    SMTP_FROM_EMAIL: z.preprocess(
+      (value) =>
+        typeof value === "string" && value.trim().length === 0
+          ? undefined
+          : typeof value === "string"
+            ? value.trim()
+            : value,
+      z.string().email().optional(),
+    ),
+    SMTP_FROM_NAME: z.string().trim().min(1).default("TaskFlow"),
     CORS_ALLOWED_ORIGINS: z.string().optional(),
   })
   .superRefine((value, ctx) => {
@@ -138,6 +274,32 @@ const envSchema = z
         path: ["AUTH_REFRESH_TOKEN_SECRET"],
         message: "AUTH_REFRESH_TOKEN_SECRET must differ from AUTH_ACCESS_TOKEN_SECRET",
       });
+    }
+
+    if (Boolean(value.SMTP_AUTH_USER) !== Boolean(value.SMTP_AUTH_PASSWORD)) {
+      ctx.addIssue({
+        code: "custom",
+        path: [value.SMTP_AUTH_USER ? "SMTP_AUTH_PASSWORD" : "SMTP_AUTH_USER"],
+        message: "SMTP_AUTH_USER and SMTP_AUTH_PASSWORD must be configured together",
+      });
+    }
+
+    if (value.NODE_ENV === "production") {
+      if (!value.SMTP_HOST) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SMTP_HOST"],
+          message: "SMTP_HOST is required in production",
+        });
+      }
+
+      if (!value.SMTP_FROM_EMAIL) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["SMTP_FROM_EMAIL"],
+          message: "SMTP_FROM_EMAIL is required in production",
+        });
+      }
     }
 
     try {

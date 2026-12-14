@@ -42,7 +42,7 @@ export async function resetDatabase(): Promise<void> {
   assertTestDatabaseIdentity(target, identity);
 
   await prisma.$executeRawUnsafe(
-    "TRUNCATE TABLE task_categories, tasks, categories, refresh_tokens, user_sessions, users RESTART IDENTITY CASCADE",
+    "TRUNCATE TABLE task_categories, tasks, categories, password_reset_tokens, refresh_tokens, user_sessions, users RESTART IDENTITY CASCADE",
   );
 }
 

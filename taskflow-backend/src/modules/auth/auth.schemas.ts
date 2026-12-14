@@ -110,6 +110,17 @@ export const passwordChangeSchema = z
     }
   });
 
+export const passwordResetRequestSchema = z
+  .object({ email: emailSchema })
+  .strict();
+
+export const passwordResetConfirmSchema = z
+  .object({
+    token: z.string().min(1, "Reset token is required").max(256, "Reset token is too long"),
+    newPassword: passwordSchema,
+  })
+  .strict();
+
 export const refreshRequestSchema = z
   .object({ refreshToken: z.unknown().optional() })
   .strict()
@@ -120,4 +131,6 @@ export const logoutRequestSchema = z.object({}).strict().default({});
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type PasswordChangeInput = z.infer<typeof passwordChangeSchema>;
+export type PasswordResetRequestInput = z.infer<typeof passwordResetRequestSchema>;
+export type PasswordResetConfirmInput = z.infer<typeof passwordResetConfirmSchema>;
 export type DeviceInput = z.infer<typeof deviceSchema>;

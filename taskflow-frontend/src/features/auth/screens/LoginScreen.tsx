@@ -22,7 +22,10 @@ export function LoginScreen() {
   const { t, isRtl } = useI18n();
   const { state, login } = useAuth();
   const router = useRouter();
-  const params = useLocalSearchParams<{ registered?: string }>();
+  const params = useLocalSearchParams<{
+    registered?: string;
+    passwordReset?: string;
+  }>();
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -33,6 +36,9 @@ export function LoginScreen() {
   const [formError, setFormError] = useState<MessageKey | null>(state.notice);
   const [registeredNotice, setRegisteredNotice] = useState(
     params.registered === "1",
+  );
+  const [passwordResetNotice, setPasswordResetNotice] = useState(
+    params.passwordReset === "1",
   );
   const [submitting, setSubmitting] = useState(false);
 
@@ -52,6 +58,7 @@ export function LoginScreen() {
     setEmailError(null);
     setFormError(null);
     setRegisteredNotice(false);
+    setPasswordResetNotice(false);
   }
 
   function handlePasswordChange(value: string): void {
@@ -59,6 +66,7 @@ export function LoginScreen() {
     setPasswordError(null);
     setFormError(null);
     setRegisteredNotice(false);
+    setPasswordResetNotice(false);
   }
 
   async function onSubmit(): Promise<void> {
@@ -125,6 +133,11 @@ export function LoginScreen() {
         tone="success"
         testID="login-success"
       />
+      <FormError
+        message={passwordResetNotice ? "auth.passwordReset.confirm.success" : null}
+        tone="success"
+        testID="login-password-reset-success"
+      />
       <FormError message={formError} testID="login-form-error" />
 
       <View style={styles.form}>
@@ -162,6 +175,21 @@ export function LoginScreen() {
           ltrInput
           inputRef={passwordRef}
         />
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t("auth.passwordReset.link")}
+          testID="login-forgot-password"
+          onPress={() => router.push("/(auth)/password-reset")}
+          style={({ pressed }) => [
+            styles.linkButton,
+            { alignSelf: isRtl ? "flex-end" : "flex-start" },
+            pressed && styles.linkPressed,
+          ]}
+        >
+          <Text style={[styles.link, textDirectionStyle(isRtl)]}>
+            {t("auth.passwordReset.link")}
+          </Text>
+        </Pressable>
         <SubmitButton
           label={t("auth.login.submit")}
           onPress={() => void onSubmit()}

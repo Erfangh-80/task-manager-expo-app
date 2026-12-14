@@ -3,6 +3,9 @@ import type {
   LoginInput,
   LoginResponse,
   PasswordChangeInput,
+  PasswordResetConfirmInput,
+  PasswordResetRequestInput,
+  PasswordResetRequestResponse,
   RefreshResponse,
   RegisterInput,
   RegisterResponse,
@@ -47,6 +50,25 @@ export const authApi = {
     requestWithAuth: AuthenticatedRequest,
   ): Promise<void> {
     return requestWithAuth<void>("/api/v1/auth/password/change", {
+      method: "POST",
+      body: JSON.stringify(input),
+    });
+  },
+
+  requestPasswordReset(
+    input: PasswordResetRequestInput,
+  ): Promise<PasswordResetRequestResponse> {
+    return apiRequest<PasswordResetRequestResponse>(
+      "/api/v1/auth/password/reset/request",
+      {
+        method: "POST",
+        body: JSON.stringify(input),
+      },
+    );
+  },
+
+  confirmPasswordReset(input: PasswordResetConfirmInput): Promise<void> {
+    return apiRequest<void>("/api/v1/auth/password/reset/confirm", {
       method: "POST",
       body: JSON.stringify(input),
     });
