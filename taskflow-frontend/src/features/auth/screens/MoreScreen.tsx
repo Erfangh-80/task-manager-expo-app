@@ -176,13 +176,13 @@ export function MoreScreen() {
         >
           <SubmitButton
             label={t("notifications.inbox.title")}
-            onPress={() => router.push("/(app)/more/notifications-inbox")}
+            onPress={() => router.push("/more/notifications-inbox")}
             variant="secondary"
             testID="more-notification-inbox"
           />
           <SubmitButton
             label={t("notifications.settings.title")}
-            onPress={() => router.push("/(app)/more/notifications")}
+            onPress={() => router.push("/more/notifications")}
             variant="secondary"
             testID="more-notification-settings"
           />
