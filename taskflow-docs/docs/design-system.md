@@ -76,10 +76,12 @@ A floating create action is shown on the task list (new task) and category list 
 
 ## 6. Localization, direction and date invariants
 
-- Persian (`fa`) remains the default and RTL; English (`en`) remains LTR.
+- Persian (`fa`) remains the default regardless of device locale and uses RTL; English (`en`) uses LTR.
 - The existing `I18nProvider` and translations remain the only localization system. The More page exposes accessible Persian/English radio choices; the existing compact language switch remains on auth/home surfaces.
+- Locale (`fa`/`en`) and appearance (`system`/`light`/`dark`) remain app-local preferences. Native platforms store them through the existing SecureStore-backed preferences store; Expo Web remains an in-memory preview. Providers render Persian/system defaults immediately, then restore saved choices; read failures leave those defaults in place. No locale field, persistence, or preferences API is added to the backend.
 - Text direction uses `textDirectionStyle`, machine-readable inputs retain their LTR override, and horizontal navigation/rows mirror through `rowDirectionStyle`.
-- Jalali display and Gregorian `YYYY-MM-DD` API/storage semantics are unchanged. No date parsing, task filtering, sorting or due-date business logic was refactored.
+- Account timezone is distinct from app language: registration accepts an optional IANA timezone, prefilled as `Asia/Tehran`; clearing it omits the field and lets the existing backend default apply. More does not edit account/profile fields or timezone after registration.
+- Jalali dates are presentation-only; API and storage remain Gregorian `YYYY-MM-DD`. Account date calculations use the stored IANA timezone, defaulting to `Asia/Tehran`; no date parsing, task filtering, sorting or due-date business logic was refactored.
 - Authentication restore, protected routes, redirects, API contracts, and Task Management routes remain unchanged.
 
 ## 7. Accessibility and interaction
@@ -92,16 +94,18 @@ A floating create action is shown on the task list (new task) and category list 
 
 ## 8. Validation and remaining review
 
-Presentation-follow-up checks were rerun on Node.js `22.22.3` and npm `10.9.8`, below the frontend's declared Node.js `>=24` engine requirement. The backend checks below are the earlier baseline recorded with Node.js `24.24.0` and npm `11.21.3`:
+Settings/localization follow-up checks were rerun on Node.js `24.24.0` and npm `10.9.8`, satisfying the frontend's declared Node.js `>=24` engine requirement. Backend generation/typecheck/build used `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and a test-only `taskflow_test` URL because the sandbox could not reach `binaries.prisma.sh`; this validates generated-client TypeScript compilation only, not Prisma engine behavior or a live database.
 
 | Check | Result |
 |---|---|
-| Frontend `npm test -- --watch=false` | **Passed:** 34 suites / 208 tests, including account-menu/logout behavior, task filter disclosure, responsive task/category cards, API URL resolution, and task-creation recovery behavior. |
+| Frontend `npm test -- --watch=false` | **Passed:** 49 suites / 292 tests, including app-local preference persistence/fallback, registration timezone validation, language direction, Jalali conversion, theme changes, navigation, and existing feature regressions. |
 | Frontend `npm run typecheck` | **Passed.** |
 | Frontend `npm run lint` | **Passed** with no warnings. |
-| Frontend `npm run build` | **Passed:** Expo web export; no native/device build was run. |
+| Frontend `npm run build` | **Passed:** Expo web export; no Android/iOS build or device run was performed. |
 | API URL resolver | Explicit configured loopback maps to same-origin on web, `10.0.2.2` on Android emulators, and fails fast on physical devices. Resolver tests pass; device/LAN reachability has not been verified. |
-| Backend lint and focused test-DB safety tests | **Passed:** lint; 3 files / 10 unit tests. The database probes are mocked; no PostgreSQL connection or migration was run. |
-| Backend full typecheck | **Blocked / not green:** Prisma generation could not fetch the engine checksum because the sandbox TLS connection to `binaries.prisma.sh` failed; direct `tsc --noEmit` is blocked by the absent ignored generated Prisma client. Details are recorded in Feature 03's technical design and the system architecture. |
+| Backend `npm run test:unit` | **Passed:** 36 files / 370 tests. |
+| Backend `npm run lint` | **Passed.** |
+| Backend `npm run typecheck` and `npm run build` | **Passed** with the Prisma schema-engine override described above; no database connection was made. |
+| Backend PostgreSQL integration tests / migration checks | **Not run:** the guarded `localhost:5433/taskflow_test` target remains unavailable. No migration, reset, or database modification was performed. |
 
 Automated checks do not replace iOS/Android device review or confirmation against the missing source mockup. Exact palette values remain provisional until reviewed against that image.

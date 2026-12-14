@@ -51,6 +51,17 @@ describe("registerSchema", () => {
     expect(result.timezone).toBeUndefined();
   });
 
+  it("rejects locale because language preference is app-local", () => {
+    expect(
+      registerSchema.safeParse({
+        email: "user@example.com",
+        password: validPassword,
+        displayName: "User",
+        locale: "en",
+      }).success,
+    ).toBe(false);
+  });
+
   it.each(["user", "user@", "@example.com", "user@example", "a@b@c.com", "user @example.com"])(
     "rejects invalid email %s",
     (email) => {

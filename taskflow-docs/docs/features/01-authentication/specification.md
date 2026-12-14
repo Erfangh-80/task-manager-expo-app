@@ -967,7 +967,7 @@ Testing follows the repository rules in `AGENTS.md`: do not skip tests, do not w
 | Refresh failure | `401 INVALID_REFRESH_TOKEN` and `401 SESSION_COMPROMISED` clear SecureStore and in-memory state and route to login. |
 | Logout | Calls logout with access token when available; clears local state on success, failure, and timeout (subject to approved retry policy). |
 | App restart | With a stored refresh token, the app obtains a new access token via refresh; without one, it requires login. |
-| Validation/UX guards | Client-side validation does not replace server validation; server `VALIDATION_ERROR` is surfaced by code, not by parsing free text. |
+| Validation/UX guards | Client-side validation does not replace server validation; server `VALIDATION_ERROR` is surfaced by code, not by parsing free text. Registration covers the optional IANA timezone field, its `Asia/Tehran` default, invalid-zone feedback, and the no-locale input contract. |
 
 ### 16.3 Contract and Integration Tests
 
