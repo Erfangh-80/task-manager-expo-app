@@ -63,9 +63,9 @@ The authenticated shell provides four localized destinations:
 | Home | `/(app)/home` | Existing authenticated landing page and entry points |
 | Tasks | `/(app)/tasks` | Existing task list and filters |
 | Categories | `/(app)/categories` | Existing category list |
-| More | `/(app)/more` | Language, appearance and existing sign-out action |
+| More | `/(app)/more` | Language, appearance, notification settings/inbox and existing sign-out action |
 
-A floating create action is shown on the task list (new task) and category list (new category), not on unrelated pages. The bar is omitted on nested forms, task detail, Trash and auth routes so the existing back/keyboard/safe-area behavior remains intact. Route names, auth redirects, task/category API calls and deep-link paths are unchanged; `/more` is a new preferences-only route. This More screen is not a Dashboard or Feature 04 implementation.
+A floating create action is shown on the task list (new task) and category list (new category), not on unrelated pages. The bar is omitted on nested forms, task detail, Trash and auth routes so the existing back/keyboard/safe-area behavior remains intact. Route names, auth redirects, task/category API calls and deep-link paths are unchanged. More exposes app preferences, notification settings, and the notification inbox. This More screen is not a Dashboard or Feature 04 implementation.
 
 ### Presentation follow-up — 2026-12-12
 
@@ -80,8 +80,9 @@ A floating create action is shown on the task list (new task) and category list 
 - The existing `I18nProvider` and translations remain the only localization system. The More page exposes accessible Persian/English radio choices; the existing compact language switch remains on auth/home surfaces.
 - Locale (`fa`/`en`) and appearance (`system`/`light`/`dark`) remain app-local preferences. Native platforms store them through the existing SecureStore-backed preferences store; Expo Web remains an in-memory preview. Providers render Persian/system defaults immediately, then restore saved choices; read failures leave those defaults in place. No locale field, persistence, or preferences API is added to the backend.
 - Text direction uses `textDirectionStyle`, machine-readable inputs retain their LTR override, and horizontal navigation/rows mirror through `rowDirectionStyle`.
-- Account timezone is distinct from app language: registration accepts an optional IANA timezone, prefilled as `Asia/Tehran`; clearing it omits the field and lets the existing backend default apply. More does not edit account/profile fields or timezone after registration.
-- Jalali dates are presentation-only; API and storage remain Gregorian `YYYY-MM-DD`. Account date calculations use the stored IANA timezone, defaulting to `Asia/Tehran`; no date parsing, task filtering, sorting or due-date business logic was refactored.
+- Account timezone is distinct from app language: registration exposes no timezone selector or request field; the strict backend applies `Asia/Tehran` and rejects an unexpected timezone. More does not edit account/profile fields or timezone after registration.
+- Task dates use a localized calendar picker in the current implementation (Jalali/RTL in Persian; Gregorian/LTR in English); API and storage remain Gregorian `YYYY-MM-DD`. The picker choice is tracked under Feature 03 `OQ-TASK-11`. Account date calculations use the stored IANA timezone, defaulting to `Asia/Tehran`.
+- Notification settings enable native local task reminders only after explicit permission; the inbox is authenticated and owner-scoped. Expo Web does not schedule local notifications, and remote push is not implemented.
 - Authentication restore, protected routes, redirects, API contracts, and Task Management routes remain unchanged.
 
 ## 7. Accessibility and interaction
@@ -94,18 +95,18 @@ A floating create action is shown on the task list (new task) and category list 
 
 ## 8. Validation and remaining review
 
-Settings/localization follow-up checks were rerun on Node.js `24.24.0` and npm `10.9.8`, satisfying the frontend's declared Node.js `>=24` engine requirement. Backend generation/typecheck/build used `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and a test-only `taskflow_test` URL because the sandbox could not reach `binaries.prisma.sh`; this validates generated-client TypeScript compilation only, not Prisma engine behavior or a live database.
+Latest checks ran on Node.js `22.22.3` with npm `10.9.8`; this Node version is below both projects' declared `>=24` requirement. Backend generation/typecheck/build used `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and a test-only `taskflow_test` URL because the sandbox could not reach `binaries.prisma.sh`; this is static generated-client/TypeScript evidence only, not Prisma engine behavior or a live database.
 
 | Check | Result |
 |---|---|
-| Frontend `npm test -- --watch=false` | **Passed:** 49 suites / 292 tests, including app-local preference persistence/fallback, registration timezone validation, language direction, Jalali conversion, theme changes, navigation, and existing feature regressions. |
+| Frontend `npm test -- --watch=false` | **Passed:** 55 suites / 305 tests, including registration timezone omission/rejection, localized calendar date selection, notification preferences/inbox/listener/scheduler, language direction, theme changes, and existing feature regressions. |
 | Frontend `npm run typecheck` | **Passed.** |
 | Frontend `npm run lint` | **Passed** with no warnings. |
 | Frontend `npm run build` | **Passed:** Expo web export; no Android/iOS build or device run was performed. |
 | API URL resolver | Explicit configured loopback maps to same-origin on web, `10.0.2.2` on Android emulators, and fails fast on physical devices. Resolver tests pass; device/LAN reachability has not been verified. |
-| Backend `npm run test:unit` | **Passed:** 36 files / 370 tests. |
+| Backend `npm run test:unit` | **Passed:** 37 files / 374 tests after generating the missing Prisma client with the schema-engine stub. |
 | Backend `npm run lint` | **Passed.** |
 | Backend `npm run typecheck` and `npm run build` | **Passed** with the Prisma schema-engine override described above; no database connection was made. |
-| Backend PostgreSQL integration tests / migration checks | **Not run:** the guarded `localhost:5433/taskflow_test` target remains unavailable. No migration, reset, or database modification was performed. |
+| Backend PostgreSQL integration tests / migration checks | **Not run:** no dedicated `TEST_DATABASE_URL` was configured, so the guarded `taskflow_test` target was not verified. No migration, reset, or database modification was performed. |
 
 Automated checks do not replace iOS/Android device review or confirmation against the missing source mockup. Exact palette values remain provisional until reviewed against that image.

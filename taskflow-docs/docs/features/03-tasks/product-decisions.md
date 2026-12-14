@@ -74,7 +74,8 @@ The Product Owner has now approved the current implementation choices for respon
 - DATE-only `dueDate`; today/overdue use the user’s stored IANA timezone.
 - Ownership failures map to `404 NOT_FOUND`; error envelope is `{ error: { code, message, details? } }`.
 - Normal task DELETE soft-deletes active tasks to Trash; a repeated DELETE for the same owned trashed task is idempotent `204`. Category DELETE is separately approved to permanently delete all assigned active/trashed tasks and their associations transactionally.
-- Persian default RTL, English LTR, Jalali display, Gregorian API/storage.
+- Persian default RTL, English LTR, Jalali/Gregorian localized date selection in the current implementation, Gregorian API/storage; `OQ-TASK-11` remains open until the Product Owner records the input choice.
+- Task reminder preferences, local scheduling, and the in-app inbox are cross-feature Notifications behavior defined in main specification §4.1. Core Task CRUD does not define delivery policy or remote push; its client integration synchronizes reminders after successful writes/restores and cancels on soft delete.
 - No `users.locale`, no shared package, HTTP JSON only.
 
 ---
@@ -93,7 +94,7 @@ The Product Owner has now approved the current implementation choices for respon
 | `OQ-TASK-08` | Trash UX and delete/restore idempotency | Important | Confirm delete; Trash+restore; repeated DELETE of an owned trashed task → `204`; repeated restore → `404` | Existing tests/contracts fix repeat-delete behavior; restore behavior remains as recorded below. |
 | `OQ-TASK-09` | Navigation and screen placement | Important | Home card → Tasks stack + Trash screen | — |
 | `OQ-TASK-10` | Quick status toggle vs form-only | Important | Status edited in form; no optimistic quick toggle in MVP | — |
-| `OQ-TASK-11` | Due-date input/display and Jalali | **Blocking** | Jalali display; ISO Gregorian text input with Jalali preview; no picker | — |
+| `OQ-TASK-11` | Due-date input/display and Jalali | Important | Current implementation uses a localized picker (Jalali/RTL in Persian, Gregorian/LTR in English) and serializes Gregorian `YYYY-MM-DD`; explicit product selection remains unrecorded | — |
 | `OQ-TASK-12` | Display `completedAt` | Deferred | Read-only display of completion state; no separate timestamp card | — |
 | `OQ-TASK-13` | Offline/caching/optimistic updates | Deferred | Online-only; refetch on focus; no optimistic mutations | — |
 | `OQ-TASK-14` | Task caps/rate limiting | Out of scope | No task quota on create/restore; no task-specific mutation rate limiter. Broader abuse controls remain project-wide. | Feature scope; no separate PO decision recorded |
@@ -204,9 +205,10 @@ The Product Owner has now approved the current implementation choices for respon
 ### OQ-TASK-11 — Due-date input/display and Jalali
 
 - **Question:** How does the user enter and see due dates?
-- **Recommendation (provisional):** Rows and summaries show Jalali dates. The form accepts a Gregorian `YYYY-MM-DD` text value and shows a Jalali preview plus a clear button. No native date picker, no Jalali text parser, no time component.
-- **Rationale:** Keeps Gregorian API parity unambiguous, avoids a new dependency, and still satisfies the locked Jalali display decision.
-- **Risk:** Users unfamiliar with Gregorian ISO input may struggle. A future picker should write the same `YYYY-MM-DD` contract.
+- **Current implementation (provisional):** The task form uses a locale-specific calendar picker: Persian (`fa`) presents Jalali dates in RTL; English (`en`) presents Gregorian dates in LTR. The clear control remains available, and selections serialize to Gregorian `YYYY-MM-DD` without adding a time component. This current UI replaces the earlier provisional ISO text input; it does not change the approved DATE-only API/storage contract.
+- **Product decision status:** Open. The implementation is verified by frontend tests, but the Product Owner has not recorded an explicit input-choice decision in `§7`.
+- **Rationale:** Localized calendar selection removes the need for users to manually enter Gregorian ISO dates while preserving the backend date-only contract.
+- **Risk:** Native-device visual behavior, safe-area behavior, and platform-specific calendar behavior have not been device-verified; user expectations for locale-specific calendar behavior still require product confirmation.
 
 ### OQ-TASK-12 — Display `completedAt`
 
@@ -297,7 +299,7 @@ Record explicit Product Owner decisions here. Empty rows have no standalone deci
 | `OQ-TASK-08` | Normal task DELETE soft-deletes to Trash; repeat DELETE for an owned trashed task is `204`; restore remains `404` when not restorable. Category DELETE permanently cascades assigned active/trashed tasks with explicit preview/warning. | Existing regression tests and latest approved task/category requirements. | Category cascade is destructive and must keep exact count, review, and warning copy aligned with the affected task set. | 2026-12-12 |
 | `OQ-TASK-09` | Home card → Tasks stack (`index`, `new`, `[taskId]`, `trash`). | Mirrors Categories navigation. | May move to tabs with Dashboard. | 2026-12-10 |
 | `OQ-TASK-10` | Status edited in form; no quick toggle/optimistic mutation. | Single validated completion path. | Extra taps; revisit with interaction design. | 2026-12-10 |
-| `OQ-TASK-11` | Jalali display; ISO Gregorian input with Jalali preview; no date picker/dependency. | Jalali display locked; no new dependency. | UX friction for Jalali-only users. | 2026-12-10 |
+| `OQ-TASK-11` | Current implementation uses a locale-specific calendar picker (Jalali/RTL for Persian; Gregorian/LTR for English) and serializes `YYYY-MM-DD`; explicit product input choice remains open. | Preserve Gregorian DATE-only API while reducing manual ISO entry; this implementation supersedes the earlier text-field recommendation but is not a recorded PO decision. | Native-device and product-choice verification remain. | 2026-12-12 |
 | `OQ-TASK-12` | Show status/completion state; no separate `completedAt` timestamp card. | Approved scope does not require display. | Future history UI. | 2026-12-10 |
 | `OQ-TASK-13` | Online-only; refetch on focus; stale-request cancellation; no optimistic mutations. | Categories precedent. | Flaky-network UX. | 2026-12-10 |
 

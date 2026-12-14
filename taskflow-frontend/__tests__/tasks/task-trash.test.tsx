@@ -23,6 +23,14 @@ jest.mock("../../src/features/tasks/api/tasks-api", () => ({
   createTasksApi: () => mockApi,
 }));
 
+jest.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  getPermissionsAsync: jest.fn().mockResolvedValue({ granted: false, status: "denied" }),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue("notification-id"),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("../../src/features/auth/state/AuthProvider", () => ({
   useAuth: () => ({ requestWithAuth: jest.fn() }),
 }));

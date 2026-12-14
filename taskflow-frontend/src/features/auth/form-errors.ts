@@ -1,7 +1,7 @@
 import type { MessageKey } from "../../i18n";
 import { ApiError } from "../../lib/api-client";
 
-export type AuthFieldName = "email" | "password" | "displayName" | "timezone";
+export type AuthFieldName = "email" | "password" | "displayName";
 
 export interface ServerValidationMapping {
   fieldErrors: Partial<Record<AuthFieldName, MessageKey>>;
@@ -12,7 +12,6 @@ const FIELD_MESSAGES: Record<AuthFieldName, MessageKey> = {
   email: "auth.errors.emailInvalid",
   password: "auth.errors.passwordLength",
   displayName: "auth.errors.displayNameRequired",
-  timezone: "auth.errors.timezoneInvalid",
 };
 
 interface ValidationIssue {
@@ -23,8 +22,7 @@ function isAuthFieldName(value: unknown): value is AuthFieldName {
   return (
     value === "email" ||
     value === "password" ||
-    value === "displayName" ||
-    value === "timezone"
+    value === "displayName"
   );
 }
 

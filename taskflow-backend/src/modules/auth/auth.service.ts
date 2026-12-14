@@ -171,7 +171,7 @@ export function createAuthService(
           email: input.email.toLowerCase(),
           passwordHash,
           displayName: input.displayName,
-          timezone: input.timezone ?? "Asia/Tehran",
+          timezone: "Asia/Tehran",
         });
       } catch (error) {
         if (isUniqueViolation(error)) {

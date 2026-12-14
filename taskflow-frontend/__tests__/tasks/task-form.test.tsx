@@ -31,6 +31,18 @@ jest.mock("../../src/features/categories/api/categories-api", () => ({
   createCategoriesApi: () => mockCategoriesApi,
 }));
 
+jest.mock("expo-notifications", () => ({
+  SchedulableTriggerInputTypes: { DATE: "date" },
+  getPermissionsAsync: jest.fn().mockResolvedValue({
+    status: "denied",
+    granted: false,
+    canAskAgain: true,
+  }),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  scheduleNotificationAsync: jest.fn().mockResolvedValue("notification-id"),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
+}));
+
 jest.mock("../../src/features/auth/state/AuthProvider", () => ({
   useAuth: () => ({ requestWithAuth: jest.fn() }),
 }));
@@ -173,36 +185,26 @@ describe("TaskFormScreen create", () => {
     );
   });
 
-  it("rejects an invalid due date", async () => {
-    await renderCreate();
-
-    await fireEvent.changeText(screen.getByTestId("task-form-title"), "Task");
-    await fireEvent.changeText(
-      screen.getByTestId("task-form-dueDate"),
-      "1405/13/01",
-    );
-    await fireEvent.press(screen.getByTestId("task-form-submit"));
-
-    expect(
-      screen.getByText("تاریخ جلالی معتبری به قالب YYYY/MM/DD وارد کنید."),
-    ).toBeTruthy();
-    expect(mockApi.create).not.toHaveBeenCalled();
-  });
-
-  it("converts Jalali input to the Gregorian API date", async () => {
+  it("selects a date in the localized calendar and sends Gregorian YYYY-MM-DD to the API", async () => {
     mockApi.create.mockResolvedValue(task({ id: "new-task" }));
+    const now = new Date();
+    const dueDate = [
+      String(now.getFullYear()).padStart(4, "0"),
+      String(now.getMonth() + 1).padStart(2, "0"),
+      String(now.getDate()).padStart(2, "0"),
+    ].join("-");
 
     await renderCreate();
     await fireEvent.changeText(screen.getByTestId("task-form-title"), "Task");
-    await fireEvent.changeText(
-      screen.getByTestId("task-form-dueDate"),
-      "۱۴۰۵/۰۹/۱۹",
+    await fireEvent.press(screen.getByTestId("task-form-dueDate-open"));
+    await fireEvent.press(
+      screen.getByTestId(`task-form-dueDate-day-${dueDate}`),
     );
     await fireEvent.press(screen.getByTestId("task-form-submit"));
 
     await waitFor(() =>
       expect(mockApi.create).toHaveBeenCalledWith(
-        expect.objectContaining({ dueDate: "2026-12-10" }),
+        expect.objectContaining({ dueDate }),
       ),
     );
   });
@@ -276,9 +278,9 @@ describe("TaskFormScreen edit", () => {
       expect(screen.getByTestId("task-form-title").props.value).toBe(
         "Original title",
       );
-      expect(screen.getByTestId("task-form-dueDate").props.value).toBe(
-        "۱۴۰۵/۰۹/۱۹",
-      );
+      expect(
+        screen.getByTestId("task-form-dueDate-value").props.children,
+      ).toBe("۱۹ آذر ۱۴۰۵");
     });
 
     await fireEvent.changeText(screen.getByTestId("task-form-title"), "Renamed");

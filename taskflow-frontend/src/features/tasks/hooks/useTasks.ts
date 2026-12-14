@@ -3,7 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/state/AuthProvider";
 import { createTasksApi } from "../api/tasks-api";
 import type { Task, TaskFilters, TaskPriority, TaskSort, TaskStatus } from "../types";
-import { parseJalaliDateInput } from "../jalali";
+import { isValidGregorianDateOnly } from "../jalali";
 
 export const TASKS_PAGE_SIZE = 20;
 
@@ -59,7 +59,7 @@ function mergeById(existing: Task[], incoming: Task[]): Task[] {
 
 function parseDateFilter(value: string): string | undefined {
   const trimmed = value.trim();
-  return trimmed ? parseJalaliDateInput(trimmed) ?? undefined : undefined;
+  return isValidGregorianDateOnly(trimmed) ? trimmed : undefined;
 }
 
 function toApiFilters(filters: TaskFilterState): TaskFilters {

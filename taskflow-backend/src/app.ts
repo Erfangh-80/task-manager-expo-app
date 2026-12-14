@@ -12,6 +12,7 @@ import { categoriesRouter } from "./modules/categories/categories.routes";
 import { tasksRouter } from "./modules/tasks/tasks.routes";
 import { dashboardRouter } from "./modules/dashboard/dashboard.routes";
 import { sessionsRouter } from "./modules/sessions/sessions.routes";
+import { notificationsRouter } from "./modules/notifications/notifications.routes";
 
 export function createApp(options: { authService?: AuthService } = {}): Express {
   const app = express();
@@ -29,6 +30,7 @@ export function createApp(options: { authService?: AuthService } = {}): Express 
     options.authService ? createAuthRouter(options.authService) : authRouter,
   );
   app.use("/api/v1", sessionsRouter);
+  app.use("/api/v1/notifications", notificationsRouter);
   app.use("/api/v1/categories", categoriesRouter);
   app.use("/api/v1/dashboard", dashboardRouter);
   app.use("/api/v1", tasksRouter);

@@ -50,6 +50,17 @@ afterEach(() => {
 });
 
 describe("MoreScreen preferences", () => {
+  it("routes to reminder settings and the notification inbox", async () => {
+    const router = (globalThis as { __routerMock?: { push: jest.Mock } }).__routerMock;
+    await render(<MoreScreen />, { wrapper: Providers });
+
+    await fireEvent.press(screen.getByTestId("more-notification-inbox"));
+    expect(router?.push).toHaveBeenCalledWith("/(app)/more/notifications-inbox");
+
+    await fireEvent.press(screen.getByTestId("more-notification-settings"));
+    expect(router?.push).toHaveBeenCalledWith("/(app)/more/notifications");
+  });
+
   it("exposes accessible language choices and updates the current locale", async () => {
     await render(<MoreScreen />, { wrapper: Providers });
 

@@ -35,8 +35,12 @@ import {
   taskErrorKey,
 } from "../error-message";
 import { useCategoryOptions } from "../hooks/useCategoryOptions";
-import { formatJalaliInput, parseJalaliDateInput } from "../jalali";
 import { useTask } from "../hooks/useTask";
+import { createNotificationsApi } from "../../notifications/api/notifications-api";
+import {
+  cancelTaskReminder,
+  syncTaskReminder,
+} from "../../notifications/reminder-scheduler";
 import type { Task, TaskPriority, TaskStatus, UpdateTaskInput } from "../types";
 import {
   validateTaskDescription,
@@ -89,14 +93,32 @@ function TaskScreenHeader({
 function TaskFormBody({ mode, task }: TaskFormBodyProps) {
   const styles = useThemedStyles(createStyles);
 
-  const { t, isRtl, locale } = useI18n();
+  const { t, isRtl } = useI18n();
   const router = useRouter();
   const { requestWithAuth } = useAuth();
   const api = useMemo(
     () => createTasksApi(requestWithAuth),
     [requestWithAuth],
   );
+  const notificationsApi = useMemo(
+    () => createNotificationsApi(requestWithAuth),
+    [requestWithAuth],
+  );
   const categoryOptions = useCategoryOptions();
+
+  const syncTaskReminderForUser = useCallback(
+    async (savedTask: Task) => {
+      try {
+        const preferences = await notificationsApi.getPreferences();
+        if (preferences) {
+          await syncTaskReminder(savedTask, preferences);
+        }
+      } catch {
+        // Task writes must succeed even if permissions or local scheduling fail.
+      }
+    },
+    [notificationsApi],
+  );
 
   const [title, setTitle] = useState(task?.title ?? "");
   const [description, setDescription] = useState(task?.description ?? "");
@@ -104,9 +126,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
   const [priority, setPriority] = useState<TaskPriority>(
     task?.priority ?? "MEDIUM",
   );
-  const [dueDate, setDueDate] = useState(() =>
-    formatJalaliInput(task?.dueDate ?? "", locale),
-  );
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
   const [categoryIds, setCategoryIds] = useState<string[]>(
     task?.categoryIds ?? [],
   );
@@ -154,13 +174,10 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
       const trimmedDescription = description.trim();
       const normalizedDescription =
         trimmedDescription.length > 0 ? trimmedDescription : null;
-      const normalizedDueDate =
-        dueDate.trim().length > 0
-          ? parseJalaliDateInput(dueDate.trim())
-          : null;
+      const normalizedDueDate = dueDate.trim().length > 0 ? dueDate.trim() : null;
 
       if (mode === "create") {
-        await api.create({
+        const createdTask = await api.create({
           title: trimmedTitle,
           description: normalizedDescription,
           status,
@@ -168,6 +185,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
           dueDate: normalizedDueDate,
           categoryIds,
         });
+        void syncTaskReminderForUser(createdTask);
       } else {
         if (!task) {
           setFormError("tasks.errors.notFound");
@@ -204,7 +222,8 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
           return;
         }
 
-        await api.update(task.id, patch);
+        const updatedTask = await api.update(task.id, patch);
+        void syncTaskReminderForUser(updatedTask);
       }
 
       router.back();
@@ -237,6 +256,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
     router,
     status,
     submitting,
+    syncTaskReminderForUser,
     task,
     title,
   ]);
@@ -262,6 +282,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
 
     try {
       await api.remove(task.id);
+      void cancelTaskReminder(task.id).catch(() => undefined);
       setDeleteVisible(false);
       router.back();
     } catch (caught) {
@@ -300,10 +321,6 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
         onPriorityChange={setPriority}
         onDueDateChange={(value) => {
           setDueDate(value);
-          setDueDateError(null);
-        }}
-        onDueDateClear={() => {
-          setDueDate("");
           setDueDateError(null);
         }}
         onToggleCategory={handleToggleCategory}

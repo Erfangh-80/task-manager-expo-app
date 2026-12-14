@@ -16,7 +16,7 @@
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "vitest run --config vitest.config.mts",
     "test:unit": "vitest run --config vitest.unit.config.mts",
-    "test:integration": "vitest run --config vitest.config.mts tests/auth tests/categories tests/tasks",
+    "test:integration": "vitest run --config vitest.config.mts tests/auth tests/categories tests/tasks tests/notifications",
     "test:watch": "vitest --config vitest.config.mts",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",

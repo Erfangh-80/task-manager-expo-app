@@ -154,6 +154,10 @@ Validated on 2026-12-12 with Node `v24.24.0` and npm `10.9.8`:
 | Frontend lint/typecheck | `npm exec --yes --package=node@24 -- npm run lint -- --no-cache`; `npm exec --yes --package=node@24 -- npm run typecheck` | Both passed. |
 | Frontend web export | `npm exec --yes --package=node@24 -- npm run build` | Passed; Expo web export included both reset routes. This does not validate native/device builds. |
 
+### Latest cross-feature regression (2026-12-12)
+
+This repository-wide run supersedes the earlier suite totals above for current status. Checks ran on Node.js **22.22.3**, below both projects' declared `>=24` requirement. Frontend Jest passed **55 suites / 305 tests**, with typecheck, lint, and Expo web export passing. Backend database-independent unit tests passed **37 files / 374 tests**, with lint/typecheck/build passing under `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true` and a test-only URL; this is not real Prisma-engine or database validation. No dedicated `TEST_DATABASE_URL` was configured, so the guarded PostgreSQL target was not verified and no integration test, migration, reset, or other database operation was run. Native-device behavior remains unverified.
+
 ### Blocked/not run
 
 - The non-destructive live safety probe for the dedicated `taskflow_test` target at `localhost:5433` could not verify PostgreSQL. The existing guard refused to continue; **no migration, reset, or database integration test was attempted**. PostgreSQL token persistence/replacement, transaction rollback, and reset/login/refresh concurrency therefore remain unverified at the database seam.

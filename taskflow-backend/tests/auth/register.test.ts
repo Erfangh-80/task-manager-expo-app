@@ -64,17 +64,8 @@ describe("POST /api/v1/auth/register", () => {
     await expect(prisma.user.count()).resolves.toBe(1);
   });
 
-  it("stores an explicit IANA timezone", async () => {
-    const response = await request(app)
-      .post("/api/v1/auth/register")
-      .send({ ...validRegistration, timezone: "Europe/Berlin" })
-      .expect(201);
-
-    expect(response.body.user.timezone).toBe("Europe/Berlin");
-  });
-
   it.each([
-    ["invalid timezone", { timezone: "Mars/Olympus" }],
+    ["unexpected timezone input", { timezone: "Europe/Berlin" }],
     ["short password", { password: "short" }],
     ["empty display name", { displayName: "   " }],
     ["invalid email", { email: "not-an-email" }],

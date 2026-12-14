@@ -60,7 +60,7 @@ The core authentication lifecycle is present in source: the backend provides reg
 
 | Goal | Description |
 |---|---|
-| G1 — Secure account creation | Allow a person to create a TaskFlow account with a unique email, a password, a display name, and an optional IANA timezone. |
+| G1 — Secure account creation | Allow a person to create a TaskFlow account with a unique email, a password, and a display name; timezone is server-managed and defaults to `Asia/Tehran`. |
 | G2 — Secure login | Verify credentials according to the approved error contract. Unknown email, wrong password, and inactive user all return the same `401 INVALID_CREDENTIALS` response to prevent account enumeration (decided OQ-03, OQ-04). |
 | G3 — Durable sessions | Create a server-side session and an initial refresh token in one atomic operation. |
 | G4 — Short-lived access | Issue a JWT access token with claims `sub`, `sid`, `iat`, `exp` and a lifetime of at most 15 minutes. |
@@ -81,7 +81,7 @@ Authentication does not define product features outside login/session lifecycle,
 
 | Area | Included behavior |
 |---|---|
-| Registration | Create an account from `email`, `password`, `displayName`, and optional `timezone`; apply defaults and uniqueness rules. |
+| Registration | Create an account from `email`, `password`, and `displayName`; reject unknown fields (including `timezone`) and apply server defaults and uniqueness rules. |
 | Login | Validate credentials, require an active user, create a session and initial refresh token, and return the approved login payload. |
 | Access token | Issue, validate, and expire short-lived JWT access tokens with the approved claims and maximum lifetime. |
 | Refresh token | Issue opaque refresh tokens, store only a server-side hash, and enforce one active token per session. |
@@ -133,7 +133,7 @@ Authentication still defines the **revocation effects** that those separate flow
 
 | ID | User story | Primary acceptance criteria |
 |---|---|---|
-| US-AUTH-01 | As a new user, I want to create an account with my email, password, display name, and optional timezone so that I can start using TaskFlow. | AC-REG-01 … AC-REG-06 |
+| US-AUTH-01 | As a new user, I want to create an account with my email, password, and display name so that I can start using TaskFlow; account timezone is assigned by the server. | AC-REG-01 … AC-REG-07 |
 | US-AUTH-02 | As a registered user, I want to log in with my email and password so that I receive a session and can use the app. | AC-LOG-01 … AC-LOG-06 |
 | US-AUTH-03 | As a user, I want my session to survive an app restart without asking for my password again, by using a securely stored refresh token. | AC-REF-01, AC-REF-07, AC-SEC-04 |
 | US-AUTH-04 | As a user, I want my access to remain short-lived so that a stolen access token has limited value. | AC-TOK-01 … AC-TOK-03 |
@@ -152,10 +152,10 @@ Authentication still defines the **revocation effects** that those separate flow
 
 | ID | Requirement | Source |
 |---|---|---|
-| FR-AUTH-001 | Registration MUST accept `email`, `password`, `displayName`, and optional `timezone`. It MUST NOT accept, store, infer, or return a user locale preference. | Main spec §1.2, §2.2 |
+| FR-AUTH-001 | Registration MUST accept only `email`, `password`, and `displayName`. It MUST reject `timezone` and all other unknown fields, and MUST NOT accept, store, infer, or return a user locale preference. | Approved follow-up decision (2026-12-12); main spec §1.2, §2.2 |
 | FR-AUTH-002 | The server MUST canonicalize `email` to lowercase for identity comparison. Email uniqueness MUST be case-insensitive via the approved database uniqueness rule on `lower(email)`. | Main spec §1.2 |
 | FR-AUTH-003 | `displayName` MUST be trimmed and MUST be non-empty. The exact maximum length is not defined by the approved spec (OQ-07). | Main spec §1.2 |
-| FR-AUTH-004 | `timezone` MUST be a valid IANA timezone when supplied; when omitted it MUST default to `Asia/Tehran`. Invalid timezone input MUST be rejected with `400 VALIDATION_ERROR`. | Main spec §1.2, §2.7 |
+| FR-AUTH-004 | A new user’s server-managed `timezone` MUST default to `Asia/Tehran`. Registration MUST NOT accept a timezone field; a request containing it is an unknown-field validation error (`400 VALIDATION_ERROR`). | Approved follow-up decision (2026-12-12); main spec §1.2, §2.2, §2.7 |
 | FR-AUTH-005 | A successful registration MUST create an active user (`is_active = true`). The approved spec defines no email-verification step. | Main spec §1.2 (derived) |
 | FR-AUTH-006 | A password MUST be stored only as a one-way Argon2id hash. Hash parameters MUST be encoded in the stored hash string, and a successful login MUST rehash the password when the current configured parameters differ from the stored parameters (decided OQ-10). | Main spec §1.2 |
 | FR-AUTH-007 | Registration MUST NOT create a second account for an email that differs only by letter case. A duplicate-registration attempt MUST be rejected with `409 EMAIL_TAKEN` and MUST NOT create another account, update the existing account, or overwrite it (decided OQ-02). | Main spec §1.2, §2.7 |
@@ -220,7 +220,7 @@ Authentication still defines the **revocation effects** that those separate flow
 | `email` | Yes | Trim surrounding whitespace; require exactly one `@`, a non-empty local part and domain, a dot in the domain, and no spaces or control characters; maximum 254 characters; canonicalize to lowercase; unique case-insensitively (decided OQ-06). | Must not accept a locale field. |
 | `password` | Yes | 12–128 characters; Unicode allowed; no composition rules; input is not trimmed or altered; stored only as an Argon2id hash (decided OQ-05, OQ-10). | Never returned or logged. |
 | `displayName` | Yes | Trimmed; non-empty. Maximum length is not defined (OQ-07). | User-visible name. |
-| `timezone` | No | Valid IANA timezone; defaults to `Asia/Tehran` when omitted. Invalid value → `400 VALIDATION_ERROR`. | Server-validated on write. |
+| `timezone` | Not accepted | Registration is strict and rejects this unknown field with `400 VALIDATION_ERROR`. The server sets a new user’s timezone to `Asia/Tehran`. | Server-managed; no client-supplied timezone. |
 
 No `locale` field exists. The server MUST NOT store, infer, or return locale preference. Language preference is local to the mobile application and defaults to Persian (`fa`) regardless of device locale (main spec §0, §1.2).
 
@@ -555,7 +555,7 @@ Validation MUST happen on the server. Client-side validation is advisory only. U
 | `email` | Required string; trim surrounding whitespace; exactly one `@`; non-empty local part and domain; dot in domain; no spaces or control characters; maximum 254 characters; canonicalized to lowercase; unique case-insensitively via `lower(email)`. Duplicate registration → `409 EMAIL_TAKEN` (decided OQ-02, OQ-06). | `400 VALIDATION_ERROR` for missing/invalid format; `409 EMAIL_TAKEN` for a duplicate. | Unicode/IDN addresses are not supported in MVP. |
 | `password` | Required string; 12–128 characters; Unicode allowed; no composition rules; no trimming or alteration; stored as an Argon2id hash (decided OQ-05, OQ-10). | `400 VALIDATION_ERROR` when absent or outside the length bounds. | Breached-password screening deferred. |
 | `displayName` | Required; trimmed; non-empty. | `400 VALIDATION_ERROR` if empty after trim. | Maximum length and allowed characters (OQ-07). |
-| `timezone` | Optional on registration; if present, valid IANA timezone; default `Asia/Tehran`. | `400 VALIDATION_ERROR` when invalid. | Whether timezone can be omitted as null vs absent; both should resolve to the default. |
+| `timezone` | Not accepted on registration; new users receive the server default `Asia/Tehran`. | `400 VALIDATION_ERROR` for the unexpected field. | The default remains server-side; no client selection is part of registration. |
 | `device.deviceId` | Optional string. | Unspecified. | Type/length/format (OQ-15). |
 | `device.label` | Optional string. | Unspecified. | Maximum length (OQ-15). |
 | `device.platform` | Optional enum `ios \| android \| unknown`. | Unspecified for invalid values. | Whether `null` is accepted and whether invalid values are rejected (OQ-15). |
@@ -597,7 +597,7 @@ Validation MUST happen on the server. Client-side validation is advisory only. U
 | Scenario | HTTP | Code | Required behavior | Status |
 |---|---:|---|---|---|
 | Registration payload invalid | 400 | `VALIDATION_ERROR` | Reject; no account created. | Approved |
-| Registration timezone invalid | 400 | `VALIDATION_ERROR` | Reject; no account created. | Approved |
+| Registration includes unexpected `timezone` | 400 | `VALIDATION_ERROR` | Reject; no account created. | Approved follow-up (2026-12-12) |
 | Registration email already exists (any case) | 409 | `EMAIL_TAKEN` | Reject; no second account is created and the existing account is unchanged. Do not silently overwrite or return a silent no-op. | **Resolved** (OQ-02) |
 | Login invalid credentials | 401 | `INVALID_CREDENTIALS` | Reject; no session created. Identical response for unknown email and wrong password; dummy hash verification for unknown email. | **Resolved** (OQ-03) |
 | Login inactive user | 401 | `INVALID_CREDENTIALS` | Reject; no session created. Response identical to invalid credentials; do not disclose account state. | **Resolved** (OQ-04) |
@@ -688,12 +688,11 @@ The error envelope is `{ "error": { "code", "message", "details"? } }` with `app
 {
   "email": "user@example.com",
   "password": "plain-text-password",
-  "displayName": "User Name",
-  "timezone": "Asia/Tehran"
+  "displayName": "User Name"
 }
 ```
 
-`timezone` is optional and defaults to `Asia/Tehran`. A `locale` field is not part of the contract and MUST NOT be stored or returned.
+Registration MUST NOT include `timezone`; strict validation rejects it as an unknown field with `400 VALIDATION_ERROR`. New users receive the server-managed default `Asia/Tehran`. A `locale` field is not part of the contract and MUST NOT be stored or returned.
 
 **Success response** (decided OQ-01, OQ-12)
 
@@ -719,7 +718,7 @@ Registration MUST NOT auto-login and MUST NOT create a session or refresh token 
 
 | Condition | Status | Code |
 |---|---:|---|
-| Invalid payload/timezone/email/password | 400 | `VALIDATION_ERROR` |
+| Invalid payload/email/password or unexpected field (including `timezone`) | 400 | `VALIDATION_ERROR` |
 | Duplicate email (any case) | 409 | `EMAIL_TAKEN` (decided OQ-02) |
 
 ### 14.4 `POST /api/v1/auth/login`
@@ -856,9 +855,9 @@ All criteria are written from the user/product perspective and must be verifiabl
 
 ### 15.1 Registration
 
-- [ ] **AC-REG-01** Given valid `email`, `password`, `displayName`, and no `timezone`, when the user registers, then an active account is created with `timezone = Asia/Tehran` and the response contains no locale field.
-- [ ] **AC-REG-02** Given a valid registration with an explicit valid IANA `timezone`, when the user registers, then that timezone is stored and returned.
-- [ ] **AC-REG-03** Given an invalid IANA `timezone`, when the user registers, then the request fails with `400 VALIDATION_ERROR` and no account is created.
+- [ ] **AC-REG-01** Given valid `email`, `password`, and `displayName` with no timezone field, when the user registers, then an active account is created with `timezone = Asia/Tehran` and the response contains no locale field.
+- [ ] **AC-REG-02** Given a registration request containing any `timezone` value, when submitted, then it fails with `400 VALIDATION_ERROR` and no account is created.
+- [ ] **AC-REG-03** Given the registration screen, when a user submits valid details, then no timezone control is shown and the request omits `timezone`.
 - [ ] **AC-REG-04** Given an existing account, when a registration uses the same email with different letter case, then the request is rejected with `409 EMAIL_TAKEN`, the existing account is unchanged, and no second account is created.
 - [ ] **AC-REG-05** Given a registration with a display name containing surrounding whitespace, when the account is created, then the stored/returned display name is trimmed and non-empty. Empty-after-trim is rejected with `400 VALIDATION_ERROR`.
 - [ ] **AC-REG-06** Given a successful registration, when examining stored data and responses, then the password is present only as a one-way hash and never in plaintext, and no locale is stored.
@@ -946,7 +945,7 @@ Testing follows the repository rules in `AGENTS.md`: do not skip tests, do not w
 
 | Area | Required tests |
 |---|---|
-| Registration | Valid registration; default timezone; explicit timezone; invalid timezone; trimmed/empty display name; case-insensitive duplicate email; no locale stored/returned; password stored as hash. |
+| Registration | Valid registration with server default timezone; unexpected timezone field rejected; timezone omitted by registration UI/request; trimmed/empty display name; case-insensitive duplicate email; no locale stored/returned; password stored as hash. |
 | Login | Valid credentials; wrong password; unknown email; inactive user; missing fields; device metadata persistence; new session does not revoke existing sessions; response top-level keys/contract. |
 | Access tokens | Claims `sub`/`sid`/`iat`/`exp`; TTL ≤15 minutes; missing/malformed/invalid/expired token → `401 UNAUTHORIZED`; bearer enforcement. |
 | Refresh | Valid rotation; old token unusable; expired token; unknown token; revoked token; expired state-active token marked `EXPIRED`; session revoked; session expired; inactive user; atomically rolled-back insertion failure. |
@@ -967,7 +966,7 @@ Testing follows the repository rules in `AGENTS.md`: do not skip tests, do not w
 | Refresh failure | `401 INVALID_REFRESH_TOKEN` and `401 SESSION_COMPROMISED` clear SecureStore and in-memory state and route to login. |
 | Logout | Calls logout with access token when available; clears local state on success, failure, and timeout (subject to approved retry policy). |
 | App restart | With a stored refresh token, the app obtains a new access token via refresh; without one, it requires login. |
-| Validation/UX guards | Client-side validation does not replace server validation; server `VALIDATION_ERROR` is surfaced by code, not by parsing free text. Registration covers the optional IANA timezone field, its `Asia/Tehran` default, invalid-zone feedback, and the no-locale input contract. |
+| Validation/UX guards | Client-side validation does not replace server validation; server `VALIDATION_ERROR` is surfaced by code, not by parsing free text. Registration sends only email, password, and display name; the server rejects timezone input and applies the `Asia/Tehran` default. |
 
 ### 16.3 Contract and Integration Tests
 

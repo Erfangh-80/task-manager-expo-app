@@ -35,13 +35,17 @@ describe("task validation", () => {
     );
   });
 
-  it("accepts an empty or real Jalali date and rejects invalid calendars", () => {
+  it("accepts an empty or valid Gregorian date-only value and rejects invalid calendars", () => {
     expect(validateTaskDueDate("")).toBeNull();
-    expect(validateTaskDueDate("۱۴۰۳/۰۱/۰۱")).toBeNull();
-    expect(validateTaskDueDate("1405/13/01")).toBe(
+    expect(validateTaskDueDate("2024-03-20")).toBeNull();
+    expect(validateTaskDueDate("2026-12-10")).toBeNull();
+    expect(validateTaskDueDate("2025-02-29")).toBe(
       "tasks.errors.dueDateInvalid",
     );
-    expect(validateTaskDueDate("1404/12/30")).toBe(
+    expect(validateTaskDueDate("2026-13-01")).toBe(
+      "tasks.errors.dueDateInvalid",
+    );
+    expect(validateTaskDueDate("۱۴۰۳/۰۱/۰۱")).toBe(
       "tasks.errors.dueDateInvalid",
     );
   });
