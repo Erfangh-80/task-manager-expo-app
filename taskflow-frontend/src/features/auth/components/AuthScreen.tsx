@@ -30,9 +30,16 @@ interface AuthScreenProps extends PropsWithChildren {
   title: string;
   subtitle?: string;
   footer?: ReactNode;
+  testID?: string;
 }
 
-export function AuthScreen({ title, subtitle, footer, children }: AuthScreenProps) {
+export function AuthScreen({
+  title,
+  subtitle,
+  footer,
+  testID = "auth-screen",
+  children,
+}: AuthScreenProps) {
   const styles = useThemedStyles(createStyles);
 
   const { isRtl } = useI18n();
@@ -40,11 +47,12 @@ export function AuthScreen({ title, subtitle, footer, children }: AuthScreenProp
 
   return (
     <KeyboardAvoidingView
+      testID={`${testID}-root`}
       style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
-        testID="auth-screen"
+        testID={testID}
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,

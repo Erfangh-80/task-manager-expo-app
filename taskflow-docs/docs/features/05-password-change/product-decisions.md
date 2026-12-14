@@ -20,7 +20,7 @@
 
 **Status:** Decided by the Product Owner in response to the feature-priority clarification, 2026-12-12.
 
-**Context:** Authentication OQ-17 confirms password change, password reset, and advanced session management are separate future feature slices. The approved documentation did not rank those candidates. The Product Owner selected Password Change; this is a priority decision, not approval to include password reset or session management in this slice.
+**Context:** Authentication OQ-17 confirms password change, password reset, and advanced session management are separate feature slices. At selection time, the approved documentation did not rank those candidates. The Product Owner selected Password Change; this is a priority decision, not approval to include password reset or session management in Feature 05. Recovery and session management were separately approved and specified in Feature 06.
 
 **Documents updated:** A dedicated Feature 05 Specification and Technical Design are added under `docs/features/05-password-change/`. The main API specification is updated only to reflect the accepted Password Change contract. Authentication Feature 01 continues to treat these flows as outside its core scope.
 

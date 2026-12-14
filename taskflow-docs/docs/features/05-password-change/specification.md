@@ -176,5 +176,5 @@ No Product Owner decision blocks Feature 05 implementation. Authentication OQ-11
 
 - Search and filtering remain part of Feature 03 Tasks and are not part of Password Change.
 - Feature 04 Dashboard formulas, metrics, queries, data flow, and UI business logic are not dependencies of this feature and must not be altered.
-- Any future password reset/recovery or advanced session-management flow requires its own approved feature specification and does not inherit a presumed priority from Feature 05.
+- Password recovery and advanced session management are approved and specified separately in Feature 06. Any future additions to those flows require their own approval and do not inherit a presumed priority from Feature 05.
 - Any change to the accepted endpoint contract, password policy, current-session exclusion, or access-token lifetime requires an explicit Product Owner decision and synchronized updates to the main specification and this feature's documents.

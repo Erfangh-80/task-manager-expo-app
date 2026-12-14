@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { parseAccessTokenTtl, parseEnv } from "../src/config/env";
+import {
+  parseAccessTokenTtl,
+  parseEnv,
+  parsePasswordResetTokenTtl,
+} from "../src/config/env";
 
 const validDatabaseUrl = "postgresql://taskflow:secret@localhost:5433/taskflow";
 const accessSecret = "a".repeat(32);
@@ -23,6 +27,10 @@ describe("parseEnv", () => {
     expect(env.PORT).toBe(3000);
     expect(env.HOST).toBe("0.0.0.0");
     expect(env.AUTH_ACCESS_TOKEN_TTL).toBe(900);
+    expect(env.AUTH_PASSWORD_RESET_TOKEN_TTL).toBe(1800);
+    expect(env.AUTH_PASSWORD_RESET_URL).toBe("taskflow://password-reset-confirm");
+    expect(env.SMTP_PORT).toBe(587);
+    expect(env.SMTP_SECURE).toBe(false);
   });
 
   it("coerces PORT to a number", () => {
@@ -123,6 +131,95 @@ describe("parseEnv", () => {
     expect(() =>
       parseEnv(validEnv({ AUTH_REFRESH_TOKEN_SECRET: accessSecret })),
     ).toThrow(/must differ/);
+  });
+});
+
+describe("parsePasswordResetTokenTtl", () => {
+  it.each([
+    ["60s", 60],
+    ["30m", 1800],
+    ["24h", 86400],
+  ])("accepts a configurable reset-token TTL %s", (value, expected) => {
+    expect(parsePasswordResetTokenTtl(value)).toBe(expected);
+  });
+
+  it.each(["59s", "25h", "0m", "30", "1.5h", "-1m"])(
+    "rejects unsafe or malformed reset-token TTL %s",
+    (value) => {
+      expect(() => parsePasswordResetTokenTtl(value)).toThrow();
+    },
+  );
+});
+
+describe("password recovery SMTP configuration", () => {
+  it("accepts provider-neutral SMTP settings with optional paired authentication", () => {
+    const env = parseEnv(
+      validEnv({
+        SMTP_HOST: "mail.example.test",
+        SMTP_PORT: "2525",
+        SMTP_SECURE: "true",
+        SMTP_AUTH_USER: "smtp-user",
+        SMTP_AUTH_PASSWORD: "smtp-password",
+        SMTP_FROM_EMAIL: "no-reply@example.test",
+        SMTP_FROM_NAME: "TaskFlow Support",
+        AUTH_PASSWORD_RESET_URL: "https://app.example.test/password-reset",
+        AUTH_PASSWORD_RESET_TOKEN_TTL: "45m",
+      }),
+    );
+
+    expect(env).toMatchObject({
+      SMTP_HOST: "mail.example.test",
+      SMTP_PORT: 2525,
+      SMTP_SECURE: true,
+      SMTP_AUTH_USER: "smtp-user",
+      SMTP_AUTH_PASSWORD: "smtp-password",
+      SMTP_FROM_EMAIL: "no-reply@example.test",
+      SMTP_FROM_NAME: "TaskFlow Support",
+      AUTH_PASSWORD_RESET_URL: "https://app.example.test/password-reset",
+      AUTH_PASSWORD_RESET_TOKEN_TTL: 2700,
+    });
+  });
+
+  it("allows a provider-neutral unauthenticated SMTP relay outside production", () => {
+    expect(
+      parseEnv(
+        validEnv({
+          SMTP_HOST: "relay.example.test",
+          SMTP_FROM_EMAIL: "no-reply@example.test",
+        }),
+      ).SMTP_AUTH_USER,
+    ).toBeUndefined();
+  });
+
+  it("requires SMTP host and sender configuration in production", () => {
+    expect(() =>
+      parseEnv(
+        validEnv({
+          NODE_ENV: "production",
+          CORS_ALLOWED_ORIGINS: "https://app.example.test",
+        }),
+      ),
+    ).toThrow(/SMTP_HOST/);
+  });
+
+  it("requires both SMTP authentication fields together", () => {
+    expect(() =>
+      parseEnv(validEnv({ SMTP_AUTH_USER: "smtp-user" })),
+    ).toThrow(/SMTP_AUTH_PASSWORD/);
+    expect(() =>
+      parseEnv(validEnv({ SMTP_AUTH_PASSWORD: "smtp-password" })),
+    ).toThrow(/SMTP_AUTH_USER/);
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "file:///etc/passwd",
+    "https://user:pass@app.example.test/reset",
+    "taskflow://password-reset#fragment",
+  ])("rejects unsafe password-reset base URL %s", (url) => {
+    expect(() =>
+      parseEnv(validEnv({ AUTH_PASSWORD_RESET_URL: url })),
+    ).toThrow(/AUTH_PASSWORD_RESET_URL/);
   });
 });
 

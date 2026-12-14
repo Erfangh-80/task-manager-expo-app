@@ -89,13 +89,13 @@ If this design conflicts with an approved source, the approved source wins and t
 
 ### 1.2 Out of scope
 
-- Password change (separately scoped in Feature 05), password reset, session listing, single-session revoke, revoke-all, and admin/deactivation endpoints (`OQ-17`).
+- Password change (Feature 05), password recovery and session listing/revocation (Feature 06), and admin/deactivation endpoints; these remain outside core Authentication (`OQ-17`).
 - Full profile editing and task, category, dashboard, and settings features. The minimal current-user read endpoint only restores the existing authenticated `UserDto` contract; it does not add profile mutation or database fields.
 - Cookies, cookie-based sessions, CSRF tokens, and browser session storage.
 - A product-approved rate-limit policy and production abuse infrastructure remain unresolved under `OQ-21`. The current source contains only a provisional per-process, per-route IP limiter; it does not add account lockout or per-identifier limits and does not settle the product decision.
 - Audit table/schema/retention (`OQ-11`); this design uses structured server logs.
 - Key rotation, asymmetric JWT algorithms, token encryption at rest, and external secret managers.
-- Email delivery, email verification, password breach screening, MFA, and social login.
+- Email verification, password breach screening, MFA, and social login. Password-reset email delivery is owned by Feature 06, outside core Authentication.
 - Expo web as a supported authentication target. Web remains a development preview; it does not persist refresh tokens.
 - Deployment, TLS termination, observability platform, and production CORS configuration.
 
@@ -155,11 +155,11 @@ flowchart LR
 
 | Area | Current implementation | Verification status / limitation |
 |---|---|---|
-| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. Login and refresh share the Feature 05 per-user advisory lock where required. | Under Node **24.24.0**, backend lint passes; the full unit suite passes **32 files / 317 tests**; package typecheck and build pass. The full PostgreSQL suite stops in the test-database safety guard because `localhost:5433/taskflow_test` is unreachable; no migration/reset was attempted. |
+| Backend app and middleware | Express app, CORS, JSON limit, health/auth/category/task mounts, auth middleware, shared error handling, and the provisional auth limiter exist. Login and refresh share the per-user advisory lock used by Features 05/06 where required. | Latest validation under Node **24.24.0**: backend lint passes and the combined unit suite passes **36 files / 369 tests**, including Feature 06 recovery coverage; backend typecheck/build pass with the static Prisma-generation override. PostgreSQL integration remains **NOT RUN** because the guarded probe could not verify `localhost:5433/taskflow_test`; no migration/reset was attempted. |
 | Auth environment and persistence | Auth secrets/TTLs are validated; Prisma models and committed auth migrations exist. | Prisma Client 7.10.1 generation, package typecheck, and build completed with the local test-only URL and `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true`. This verifies TypeScript generation/compilation only, not Prisma's real schema engine or database schema; Prisma validation and migration status remain unverified. |
-| Auth API | Core registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. Feature 05 adds its separate protected password-change route without changing the core endpoint scope. | Auth route/schema/service/repository unit tests pass. The advisory-lock query now projects `pg_advisory_xact_lock(...) IS NULL` so Prisma receives a boolean rather than PostgreSQL `void`; lock identity, transaction scope, and service ordering are unchanged. Feature 05/login/refresh concurrency integration coverage is present but not run, so PostgreSQL locking behavior remains unverified. |
-| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist; Feature 05 adds nested More → Account password-change navigation. | Full frontend Jest **39 suites / 239 tests**, TypeScript typecheck, lint, and Expo web export pass under Node **24.24.0**. Android/iOS builds and device/password-manager verification were not run because SDK/toolchains are absent. |
-| Rate limiting | A provisional per-process fixed-window limiter is wired to public register/login/refresh and authenticated logout/password-change routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | Unit tests pass for the public-route and authenticated password-change rate-limit envelopes. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
+| Auth API | Core registration, login, authenticated `GET /api/v1/auth/me`, refresh rotation/reuse detection, and authenticated logout are implemented under `/api/v1/auth`. Features 05 and 06 add separate password-change and password-recovery endpoints without changing the core scope. | Auth route/schema/service/repository unit tests pass. The advisory-lock query now projects `pg_advisory_xact_lock(...) IS NULL` so Prisma receives a boolean rather than PostgreSQL `void`; lock identity, transaction scope, and service ordering are unchanged. Feature 05/login/refresh/password-reset concurrency integration coverage is authored but not run, so PostgreSQL locking behavior remains unverified. |
+| Frontend auth | Login/register, guarded routing, single-flight refresh, native SecureStore refresh-token persistence, in-memory access token, and cold-start profile hydration through `GET /auth/me` exist; Features 05/06 add password-change and recovery routes/screens. | Latest full frontend Jest run passes **47 suites / 276 tests**; TypeScript typecheck, lint, and Expo web export pass under Node **24.24.0**. Android/iOS builds and device/password-manager verification were not run because SDK/toolchains are absent. |
+| Rate limiting | A provisional per-process fixed-window limiter is wired to public register/login/refresh/password-reset routes and authenticated logout/password-change routes: 10 requests per 60 seconds per route and Express-resolved request IP, then `429 TOO_MANY_REQUESTS` with `Retry-After`. No account-level lockout, per-identifier limit, or shared store is implemented. | Unit tests pass for the public-route and authenticated password-change rate-limit envelopes. The 10/60 threshold is not product-approved; Express `trust proxy` is not configured in application source; trusted-proxy/deployment behavior and multi-process distribution are unverified. `OQ-21` remains open. |
 | Security audit persistence | Reuse/security events are structured application logs; there is no durable audit table. | `OQ-11` remains open; do not describe logging as durable audit storage. |
 
 This table records source state, not product approval. The decision brief remains authoritative for the 13 decided and 10 open authentication questions.
@@ -656,7 +656,7 @@ Production options:
 
 - Parameters are encoded by Argon2 in the stored string. No separate columns are required.
 - `needsRehash` uses `argon2.needsRehash(hash, options)`.
-- On successful login, if `needsRehash` is true, the service hashes the supplied password again and updates `password_hash` only if the current hash still equals the hash read during verification. This conditional update avoids clobbering a concurrent future password change.
+- On successful login, if `needsRehash` is true, the service hashes the supplied password again and updates `password_hash` only if the current hash still equals the hash read during verification. This conditional update avoids clobbering a concurrent password change.
 - Unknown email still calls `verify` against a precomputed dummy Argon2id hash. The dummy hash is a non-secret constant generated once by `taskflow-backend/scripts/generate-dummy-hash.ts` using the production Argon2id parameters; `argon2.verify` reads parameters from the hash, so test services can still use low-cost options. It must be a valid Argon2id hash.
 - Timing equalization is best-effort: Argon2 verify duration depends on the stored hash parameters. The design guarantees the same response body and a dummy verification path for unknown emails, not a formal constant-time guarantee across all parameter sets.
 - Passwords are never trimmed, normalized, lowercased, or logged.
@@ -898,7 +898,7 @@ sequenceDiagram
 5. If `is_active` is false: fail with `INVALID_CREDENTIALS`. This check happens after password verification so the timing and response are the same for unknown/wrong/inactive cases.
 6. If `needsRehash`, compute the new hash before opening the transaction.
 7. Open a `READ COMMITTED` interactive transaction:
-   - Lock the user row (`SELECT ... FOR UPDATE`), re-read `password_hash`, and re-check `is_active`. If the hash differs from the one verified in step 4, fail with `INVALID_CREDENTIALS`; this closes the future password-change race. Login locks only the user row; because it inserts a new session, it never waits on an existing session lock, so it does not invert the refresh lock order. `FOR UPDATE`, not `FOR SHARE`, is used because login may conditionally update `password_hash` for rehash; upgrading a share lock to an update can deadlock under concurrent logins for the same user.
+   - Lock the user row (`SELECT ... FOR UPDATE`), re-read `password_hash`, and re-check `is_active`. If the hash differs from the one verified in step 4, fail with `INVALID_CREDENTIALS`; this closes the concurrent password-change race. Login locks only the user row; because it inserts a new session, it never waits on an existing session lock, so it does not invert the refresh lock order. `FOR UPDATE`, not `FOR SHARE`, is used because login may conditionally update `password_hash` for rehash; upgrading a share lock to an update can deadlock under concurrent logins for the same user.
    - If inactive, return an invalid-credentials outcome; no session is inserted.
    - Conditionally update `password_hash` if rehashing and the hash is unchanged.
    - Insert the session with `expires_at = now + 30 days`, `last_seen_at = now`, and device/IP/user-agent metadata.
@@ -1344,7 +1344,7 @@ Declare the approved DTOs locally in `features/auth/types.ts`:
 UserDto, SessionDto, LoginResponse, RefreshResponse, RegisterResponse
 ```
 
-They must match `docs/specification.md` §2.2.1 exactly:
+They must match `docs/specification.md` §2.2.2 exactly:
 
 - `UserDto`: `id`, `email`, `displayName`, `timezone`, `isActive`, `createdAt`, `updatedAt`.
 - `SessionDto`: `id`, `createdAt`, `lastSeenAt`, `expiresAt`, `device`.
@@ -1916,14 +1916,14 @@ npm run build
 
 ### 7.5 Out-of-scope items (do not implement in this feature)
 
-- Password change/reset endpoints and UI.
-- Session list, single-session revoke, revoke-all, and their UI.
+- Password change endpoints/UI (Feature 05) and password recovery endpoints/UI (Feature 06).
+- Session list, single-session revoke, revoke-all, and their UI (Feature 06).
 - Admin/deactivation endpoint; tests use direct DB updates only.
 - `/auth/me`, profile, avatar, or user-settings endpoints.
 - Tasks/categories/dashboard.
 - Product-approved rate-limit policy, account lockout, distributed/shared-store limits, CAPTCHA, WAF, and IP reputation. The provisional in-process IP limiter is documented in §1.6; it does not resolve `OQ-21`.
 - Audit table, retention policy, SIEM integration.
-- Email verification, password reset email, breach screening.
+- Email verification and breached-password screening. Password-reset email delivery is owned by Feature 06, outside core Authentication.
 - MFA, social login, passkeys, biometrics.
 - Cookie transport, CSRF tokens, browser localStorage/sessionStorage auth.
 - Production CORS, TLS, deployment, observability platform.

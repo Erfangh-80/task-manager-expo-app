@@ -6,11 +6,20 @@ import {
   loginSchema,
   logoutRequestSchema,
   passwordChangeSchema,
+  passwordResetConfirmSchema,
+  passwordResetRequestSchema,
   refreshRequestSchema,
   registerSchema,
 } from "./auth.schemas";
-import { DuplicateEmailError, authService } from "./auth.service";
+import {
+  authService,
+  DuplicateEmailError,
+  type AuthService,
+} from "./auth.service";
 import type { CurrentUserResponse } from "./auth.types";
+
+const PASSWORD_RESET_REQUEST_MESSAGE =
+  "If an account exists for that email address, a reset link will be sent.";
 
 function requestMetadata(request: Request): {
   ip: string | null;
@@ -22,115 +31,164 @@ function requestMetadata(request: Request): {
   };
 }
 
-export const register: RequestHandler = async (request, response) => {
-  const input = registerSchema.parse(request.body);
+export function createAuthController(service: AuthService = authService) {
+  const register: RequestHandler = async (request, response) => {
+    const input = registerSchema.parse(request.body);
 
-  try {
-    const user = await authService.register(input);
-    response.status(201).json({ user: toUserDto(user) });
-  } catch (error) {
-    if (error instanceof DuplicateEmailError) {
-      throw new HttpError(409, "Email is already registered", "EMAIL_TAKEN");
+    try {
+      const user = await service.register(input);
+      response.status(201).json({ user: toUserDto(user) });
+    } catch (error) {
+      if (error instanceof DuplicateEmailError) {
+        throw new HttpError(409, "Email is already registered", "EMAIL_TAKEN");
+      }
+
+      throw error;
+    }
+  };
+
+  const currentUser: RequestHandler = async (request, response) => {
+    const auth = request.auth;
+
+    if (!auth) {
+      throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
     }
 
-    throw error;
-  }
-};
+    const user = await service.getCurrentUser(auth.userId);
 
-export const currentUser: RequestHandler = async (request, response) => {
-  const auth = request.auth;
+    if (!user) {
+      throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+    }
 
-  if (!auth) {
-    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
-  }
+    const result: CurrentUserResponse = { user: toUserDto(user) };
+    response.status(200).json(result);
+  };
 
-  const user = await authService.getCurrentUser(auth.userId);
+  const login: RequestHandler = async (request, response) => {
+    const input = loginSchema.parse(request.body);
+    const result = await service.login({ ...input, ...requestMetadata(request) });
 
-  if (!user) {
-    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
-  }
+    if (result.kind === "invalid") {
+      throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
+    }
 
-  const result: CurrentUserResponse = { user: toUserDto(user) };
-  response.status(200).json(result);
-};
+    response.status(200).json({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+      session: toSessionDto(result.session),
+      user: toUserDto(result.user),
+    });
+  };
 
-export const login: RequestHandler = async (request, response) => {
-  const input = loginSchema.parse(request.body);
-  const result = await authService.login({ ...input, ...requestMetadata(request) });
+  const refresh: RequestHandler = async (request, response) => {
+    const body = refreshRequestSchema.parse(request.body);
+    const rawToken = body.refreshToken;
 
-  if (result.kind === "invalid") {
-    throw new HttpError(401, "Invalid email or password", "INVALID_CREDENTIALS");
-  }
+    if (typeof rawToken !== "string" || rawToken.length === 0) {
+      throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
+    }
 
-  response.status(200).json({
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-    session: toSessionDto(result.session),
-    user: toUserDto(result.user),
-  });
-};
+    const result = await service.refresh(rawToken, requestMetadata(request));
 
-export const refresh: RequestHandler = async (request, response) => {
-  const body = refreshRequestSchema.parse(request.body);
-  const rawToken = body.refreshToken;
+    if (result.kind === "invalid") {
+      throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
+    }
 
-  if (typeof rawToken !== "string" || rawToken.length === 0) {
-    throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
-  }
+    if (result.kind === "reuse") {
+      throw new HttpError(401, "Session compromised", "SESSION_COMPROMISED");
+    }
 
-  const result = await authService.refresh(rawToken, requestMetadata(request));
+    response.status(200).json({
+      accessToken: result.accessToken,
+      refreshToken: result.refreshToken,
+    });
+  };
 
-  if (result.kind === "invalid") {
-    throw new HttpError(401, "Invalid refresh token", "INVALID_REFRESH_TOKEN");
-  }
+  const logout: RequestHandler = async (request, response) => {
+    logoutRequestSchema.parse(request.body);
+    const auth = request.auth;
 
-  if (result.kind === "reuse") {
-    throw new HttpError(401, "Session compromised", "SESSION_COMPROMISED");
-  }
+    if (!auth) {
+      throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+    }
 
-  response.status(200).json({
-    accessToken: result.accessToken,
-    refreshToken: result.refreshToken,
-  });
-};
+    await service.logout(auth.userId, auth.sessionId);
+    response.status(204).send();
+  };
 
-export const logout: RequestHandler = async (request, response) => {
-  logoutRequestSchema.parse(request.body);
-  const auth = request.auth;
+  const changePassword: RequestHandler = async (request, response) => {
+    const input = passwordChangeSchema.parse(request.body);
+    const auth = request.auth;
 
-  if (!auth) {
-    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
-  }
+    if (!auth) {
+      throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+    }
 
-  await authService.logout(auth.userId, auth.sessionId);
-  response.status(204).send();
-};
-
-export const changePassword: RequestHandler = async (request, response) => {
-  const input = passwordChangeSchema.parse(request.body);
-  const auth = request.auth;
-
-  if (!auth) {
-    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
-  }
-
-  const outcome = await authService.changePassword(
-    auth.userId,
-    auth.sessionId,
-    input,
-  );
-
-  if (outcome.kind === "unauthorized") {
-    throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
-  }
-
-  if (outcome.kind === "invalidCurrentPassword") {
-    throw new HttpError(
-      400,
-      "Current password is incorrect",
-      "INVALID_CURRENT_PASSWORD",
+    const outcome = await service.changePassword(
+      auth.userId,
+      auth.sessionId,
+      input,
     );
-  }
 
-  response.status(204).send();
-};
+    if (outcome.kind === "unauthorized") {
+      throw new HttpError(401, "Unauthorized", "UNAUTHORIZED");
+    }
+
+    if (outcome.kind === "invalidCurrentPassword") {
+      throw new HttpError(
+        400,
+        "Current password is incorrect",
+        "INVALID_CURRENT_PASSWORD",
+      );
+    }
+
+    response.status(204).send();
+  };
+
+  const requestPasswordReset: RequestHandler = async (request, response) => {
+    const input = passwordResetRequestSchema.parse(request.body);
+    void Promise.resolve()
+      .then(() => service.requestPasswordReset(input))
+      .catch(() => undefined);
+    response.status(202).json({ message: PASSWORD_RESET_REQUEST_MESSAGE });
+  };
+
+  const confirmPasswordReset: RequestHandler = async (request, response) => {
+    const input = passwordResetConfirmSchema.parse(request.body);
+    const outcome = await service.confirmPasswordReset(input);
+
+    if (outcome.kind === "invalidToken") {
+      throw new HttpError(
+        400,
+        "Password reset link is invalid or expired",
+        "INVALID_PASSWORD_RESET_TOKEN",
+      );
+    }
+
+    response.status(204).send();
+  };
+
+  return {
+    register,
+    currentUser,
+    login,
+    refresh,
+    logout,
+    changePassword,
+    requestPasswordReset,
+    confirmPasswordReset,
+  };
+}
+
+const defaultController = createAuthController();
+
+export const {
+  register,
+  currentUser,
+  login,
+  refresh,
+  logout,
+  changePassword,
+  requestPasswordReset,
+  confirmPasswordReset,
+} = defaultController;

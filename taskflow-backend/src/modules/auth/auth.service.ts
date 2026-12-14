@@ -32,9 +32,24 @@ import {
 import type {
   LoginInput,
   PasswordChangeInput,
+  PasswordResetConfirmInput,
+  PasswordResetRequestInput,
   RegisterInput,
 } from "./auth.schemas";
 import type { RequestMetadata } from "./auth.types";
+import {
+  createSmtpPasswordResetEmailSender,
+  type PasswordResetEmailSender,
+} from "./password-reset-email";
+import {
+  passwordRecoveryRepository,
+  type PasswordRecoveryRepository,
+} from "./password-reset.repository";
+import {
+  buildPasswordResetUrl,
+  generatePasswordResetToken,
+  hashPasswordResetToken,
+} from "./password-reset-token";
 import {
   DUMMY_PASSWORD_HASH,
   createPasswordService,
@@ -51,6 +66,11 @@ const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export interface AuthServiceDependencies {
   password?: PasswordService;
   audit?: AuthAudit;
+  passwordRecoveryRepository?: PasswordRecoveryRepository;
+  passwordResetEmailSender?: PasswordResetEmailSender;
+  passwordResetTokenTtlSeconds?: number;
+  passwordResetUrl?: string;
+  now?: () => Date;
 }
 
 export interface LoginSuccess {
@@ -73,6 +93,10 @@ export type PasswordChangeOutcome =
   | { kind: "invalidCurrentPassword" }
   | { kind: "unauthorized" };
 
+export type PasswordResetOutcome =
+  | { kind: "reset" }
+  | { kind: "invalidToken" };
+
 export interface AuthService {
   register(input: RegisterInput): Promise<User>;
   getCurrentUser(userId: string): Promise<User | null>;
@@ -84,6 +108,8 @@ export interface AuthService {
     sessionId: string,
     input: PasswordChangeInput,
   ): Promise<PasswordChangeOutcome>;
+  requestPasswordReset(input: PasswordResetRequestInput): Promise<void>;
+  confirmPasswordReset(input: PasswordResetConfirmInput): Promise<PasswordResetOutcome>;
 }
 
 function isUniqueViolation(error: unknown): boolean {
@@ -105,6 +131,36 @@ export function createAuthService(
 ): AuthService {
   const password = dependencies.password ?? createPasswordService();
   const audit = dependencies.audit ?? createConsoleAuthAudit();
+  const passwordRecovery =
+    dependencies.passwordRecoveryRepository ?? passwordRecoveryRepository;
+  const passwordResetEmailSender =
+    dependencies.passwordResetEmailSender ??
+    createSmtpPasswordResetEmailSender({
+      smtpHost: env.SMTP_HOST,
+      smtpPort: env.SMTP_PORT,
+      smtpSecure: env.SMTP_SECURE,
+      smtpUsername: env.SMTP_AUTH_USER,
+      smtpPassword: env.SMTP_AUTH_PASSWORD,
+      fromEmail: env.SMTP_FROM_EMAIL,
+      fromName: env.SMTP_FROM_NAME,
+    });
+  const passwordResetTokenTtlSeconds =
+    dependencies.passwordResetTokenTtlSeconds ?? env.AUTH_PASSWORD_RESET_TOKEN_TTL;
+  const passwordResetUrl =
+    dependencies.passwordResetUrl ?? env.AUTH_PASSWORD_RESET_URL;
+  const now = dependencies.now ?? (() => new Date());
+
+  function reportPasswordResetEmailFailure(): void {
+    audit.passwordResetEmailDeliveryFailed?.();
+  }
+
+  function schedulePasswordResetEmail(message: Parameters<PasswordResetEmailSender["send"]>[0]): void {
+    try {
+      void passwordResetEmailSender.send(message).catch(reportPasswordResetEmailFailure);
+    } catch {
+      reportPasswordResetEmailFailure();
+    }
+  }
 
   return {
     async register(input) {
@@ -413,6 +469,69 @@ export function createAuthService(
         },
         { isolationLevel: "ReadCommitted" },
       );
+    },
+
+    async requestPasswordReset(input) {
+      try {
+        const user = await passwordRecovery.findUserByEmail(
+          input.email.trim().toLowerCase(),
+        );
+
+        if (!user || !user.isActive) {
+          return;
+        }
+
+        const issuedAt = now();
+        const rawToken = generatePasswordResetToken();
+        const tokenHash = hashPasswordResetToken(rawToken);
+        const expiresAt = new Date(
+          issuedAt.getTime() + passwordResetTokenTtlSeconds * 1000,
+        );
+        const issued = await passwordRecovery.issuePasswordResetToken({
+          userId: user.id,
+          tokenHash,
+          expiresAt,
+          now: issuedAt,
+        });
+
+        if (!issued) {
+          return;
+        }
+
+        schedulePasswordResetEmail({
+          to: user.email,
+          displayName: user.displayName,
+          resetUrl: buildPasswordResetUrl(passwordResetUrl, rawToken),
+          expiresInSeconds: passwordResetTokenTtlSeconds,
+        });
+      } catch {
+        audit.passwordResetRequestProcessingFailed?.();
+      }
+    },
+
+    async confirmPasswordReset(input) {
+      const confirmedAt = now();
+      const tokenHash = hashPasswordResetToken(input.token);
+      const token = await passwordRecovery.findPasswordResetTokenByHash(tokenHash);
+
+      if (
+        !token ||
+        token.usedAt !== null ||
+        token.invalidatedAt !== null ||
+        token.expiresAt.getTime() <= confirmedAt.getTime()
+      ) {
+        return { kind: "invalidToken" };
+      }
+
+      const newPasswordHash = await password.hash(input.newPassword);
+      const reset = await passwordRecovery.completePasswordReset({
+        userId: token.userId,
+        tokenHash,
+        newPasswordHash,
+        now: confirmedAt,
+      });
+
+      return reset ? { kind: "reset" } : { kind: "invalidToken" };
     },
   };
 }

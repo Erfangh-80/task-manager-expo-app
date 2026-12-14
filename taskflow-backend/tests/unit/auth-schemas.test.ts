@@ -4,6 +4,8 @@ import {
   loginSchema,
   logoutRequestSchema,
   passwordChangeSchema,
+  passwordResetConfirmSchema,
+  passwordResetRequestSchema,
   refreshRequestSchema,
   registerSchema,
 } from "../../src/modules/auth/auth.schemas";
@@ -127,6 +129,53 @@ describe("passwordChangeSchema", () => {
       passwordChangeSchema.safeParse({
         currentPassword: password,
         newPassword: password,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("password reset schemas", () => {
+  it("trims and validates request email while rejecting unknown fields", () => {
+    expect(
+      passwordResetRequestSchema.parse({ email: " User@Example.com " }),
+    ).toEqual({ email: "User@Example.com" });
+    expect(
+      passwordResetRequestSchema.safeParse({
+        email: "user@example.com",
+        userId: "untrusted",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("keeps reset tokens and passwords unchanged and enforces the shared password policy", () => {
+    const input = {
+      token: " raw-token-value ",
+      newPassword: " replacement password ",
+    };
+
+    expect(passwordResetConfirmSchema.parse(input)).toEqual(input);
+    expect(
+      passwordResetConfirmSchema.safeParse({ token: "token", newPassword: "short" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rejects empty or oversized reset tokens and unknown fields", () => {
+    expect(
+      passwordResetConfirmSchema.safeParse({ token: "", newPassword: validPassword })
+        .success,
+    ).toBe(false);
+    expect(
+      passwordResetConfirmSchema.safeParse({
+        token: "t".repeat(257),
+        newPassword: validPassword,
+      }).success,
+    ).toBe(false);
+    expect(
+      passwordResetConfirmSchema.safeParse({
+        token: "token",
+        newPassword: validPassword,
+        email: "user@example.com",
       }).success,
     ).toBe(false);
   });

@@ -3,17 +3,17 @@
 | Field | Value |
 |---|---|
 | Feature | `06-account-security-management` |
-| Status | **Session management implemented and unit-validated; PostgreSQL integration remains unverified because the guarded local test target is unavailable; password recovery remains blocked** |
+| Status | **Session management and password recovery implemented; unit/rendered validation recorded in the Technical Design; guarded PostgreSQL integration is not run because its live target could not be verified** |
 | Product source of truth | [`docs/specification.md`](../../specification.md) |
 | Authentication dependency | [`../01-authentication/specification.md`](../01-authentication/specification.md) |
 | Product decisions | [`product-decisions.md`](product-decisions.md) |
 | Technical design | [`technical-design.md`](technical-design.md) |
 | Decision owner | Product Owner |
-| Scope | Authenticated session listing, individual revocation, and revoke-all; password-reset request/confirmation contract is recorded but its user flow and implementation are deferred. |
+| Scope | Authenticated session listing, individual revocation, revoke-all, and the approved email-based password-recovery lifecycle and UI. |
 
-> **Authority and status.** The main specification and the Feature 01 authentication decisions remain authoritative. This document makes the Feature 06 boundary explicit. Session-management contracts are implemented according to the approved behavior below. Password recovery is not implemented: the approved endpoint sketches do not define how a user receives a reset token or the token's lifecycle. The Product Owner explicitly deferred recovery delivery/UI and token-lifecycle decisions; do not add email delivery, reset-token storage, issuance, confirmation, or recovery UI until those decisions are approved.
+> **Authority and status.** The main specification and the Feature 01 authentication decisions remain authoritative. This document records Feature 06 behavior. The Product Owner's 2026-12-12 approval of recovery delivery and token lifecycle supersedes the earlier explicit deferral in this feature's decision log. Recovery uses provider-neutral SMTP configuration and the existing app link scheme; no SMTP provider or credential is selected by the decision.
 >
-> **Acceptance tracking.** A checked criterion requires executed evidence at its required test seam. Database-backed results and device checks must not be inferred from unit tests or a web export. See the Technical Design for current validation results and blockers.
+> **Acceptance tracking.** A checked criterion requires executed evidence at its required test seam. Database-backed results and native-device checks must not be inferred from unit tests or a web export. See the Technical Design for current validation results and blockers.
 
 ---
 
@@ -27,9 +27,11 @@
 
 **US-ASM-03 — Revoke other sessions.** As a signed-in user, I want to revoke every other active session while retaining the current one.
 
-### 1.2 Password recovery (deferred)
+### 1.2 Password recovery
 
-**US-PWR-01 — Recover account access.** The main specification defines request and confirmation endpoint shapes and the successful-reset revocation dependency. The user-facing delivery path and reset-token lifecycle are not approved. This story is therefore blocked and must not be represented as an operational recovery flow in the app.
+**US-PWR-01 — Request a reset link.** As a user who cannot sign in, I can submit my email and see the same confirmation whether or not an account exists, so I can recover access without exposing account membership.
+
+**US-PWR-02 — Set a new password from a link.** As a user with a valid reset link, I can enter and confirm a compliant new password; a successful reset consumes the link, signs out all sessions, and returns me to sign-in.
 
 ---
 
@@ -45,16 +47,16 @@
 - Persian-first RTL, English LTR, light/dark themes, accessible labels and states, touch targets, and safe-area/keyboard-compatible navigation.
 - Server-side ownership checks from verified access-token claims. The client never supplies an owner ID.
 
-### 2.2 Documented but blocked: password recovery
+### 2.2 Approved and in scope: password recovery
 
-The main specification records:
-
-- `POST /api/v1/auth/password/reset/request` with `{ email }`, described only as starting recovery and returning a generic success response.
-- `POST /api/v1/auth/password/reset/confirm` with `{ token, newPassword }`.
-- After a successful reset, update the password and revoke all sessions and refresh-token capability with `PASSWORD_RESET` in the same transaction. Already-issued access tokens remain valid until their original expiration (maximum 15 minutes under the Authentication contract); clients must re-authenticate when refresh fails or the access token expires.
-- The existing password policy applies: 12–128 Unicode code points; no trimming, normalization, or composition rules.
-
-The following are **not approved** and are **not implemented**: token delivery channel/provider or sender, deep link/code UX, reset-token lifetime, storage representation, single-use/reuse behavior, multiple outstanding token policy, invalidation/replacement rules, and recovery screens. The Product Owner selected deferral. No email delivery, token schema/migration, reset endpoint, reset UI, or implied token lifecycle may be added until the missing decisions are approved.
+- `POST /api/v1/auth/password/reset/request` accepts `{ email }` without authentication. Every syntactically valid address receives `202` with the same generic JSON response, independent of account existence or active status. Only an active account receives an email. Delivery is scheduled asynchronously and failure does not change the public response.
+- `POST /api/v1/auth/password/reset/confirm` accepts `{ token, newPassword }` without authentication. Success returns `204 No Content`; invalid, expired, already-used, invalidated, and unknown tokens share `400 INVALID_PASSWORD_RESET_TOKEN`. Schema failures use `400 VALIDATION_ERROR`.
+- Tokens contain 256 bits of cryptographically secure randomness. Persist only SHA-256 token hashes; never store, log, or return the raw token except as the emailed link and the submitted confirmation value.
+- Token TTL defaults to 30 minutes and is configurable using `AUTH_PASSWORD_RESET_TOKEN_TTL` from 1 minute through 24 hours. A new request invalidates every previous unused token for that user; at most one unused token remains valid. Confirmation is single-use.
+- Reset URL is built from `AUTH_PASSWORD_RESET_URL` (default `taskflow://password-reset-confirm`); the request screen is `/(auth)/password-reset` and the confirmation route is `/(auth)/password-reset-confirm`. Production may configure its own HTTPS app/web association. SMTP host/port/TLS/auth/sender configuration is environment-driven. Nodemailer sends both HTML and plain-text templates; no provider or credential is hardcoded.
+- Password validation is the existing 12–128 Unicode-code-point policy; password values are not trimmed or normalized.
+- Token consumption, password-hash update, invalidation of other unused reset tokens, and revocation of all sessions plus state-active refresh-token capability with `PASSWORD_RESET` commit atomically under the existing user auth-operation lock. Already-issued access tokens remain valid until their original expiration (maximum 15 minutes); the user signs in again when refresh fails or the token expires.
+- The unauthenticated Expo auth flow provides email request, generic confirmation, deep-link handling, new-password/confirmation entry, localized errors/success navigation, and a return path to sign-in. Persian remains default RTL, English LTR, and both themes use existing semantic tokens.
 
 ### 2.3 Out of scope
 
@@ -135,6 +137,37 @@ Each item contains exactly the approved public session information:
 
 For session-revocation writes that target state-active refresh capability, the approved predicate is `revoked_at IS NULL AND used_at IS NULL AND replaced_by_token_id IS NULL`. Expiry remains a separate time-derived property. Revocation updates do not overwrite already-set reasons.
 
+### 3.6 Password reset request and confirmation
+
+#### `POST /api/v1/auth/password/reset/request`
+
+**Authentication:** none. **Request:** strict JSON `{ "email": "user@example.com" }`.
+
+For every valid email syntax, return `202 Accepted` with exactly:
+
+```json
+{ "message": "If an account exists for that email address, a reset link will be sent." }
+```
+
+This status and body are identical for unknown, inactive, and active accounts. Only an active matching account receives mail. Schedule delivery without waiting for SMTP so response latency and delivery failures do not reveal account membership. Invalid request bodies use the shared `400 VALIDATION_ERROR` envelope. The route has an IP-scoped auth rate limit; no account-specific lockout or different response is introduced.
+
+#### Token lifecycle
+
+- Generate a CSPRNG 32-byte token and encode it as base64url. Persist only `SHA-256(rawToken)` in `password_reset_tokens`; never store raw token material or include it in logs or API responses.
+- Default expiry is 30 minutes. `AUTH_PASSWORD_RESET_TOKEN_TTL` accepts an integer `s`, `m`, or `h` value from 60 seconds through 24 hours; startup validation rejects out-of-range or malformed values.
+- Under `lockAuthOperation(userId)`, invalidate every prior unused reset token and create a new row in one transaction. At most one unused token per user remains active; concurrent requests serialize.
+- Email links are constructed from the configured `AUTH_PASSWORD_RESET_URL` (default `taskflow://password-reset-confirm`) with the raw token in the `token` query parameter. The URL is delivered only to the account email. SMTP settings are provider-neutral and environment-configured; email has both HTML and plain-text bodies.
+
+#### `POST /api/v1/auth/password/reset/confirm`
+
+**Authentication:** none. **Request:** strict JSON `{ "token": "base64url", "newPassword": "..." }`.
+
+- Enforce the existing password policy (12–128 Unicode code points, unchanged input). On success return `204 No Content` with an empty body.
+- Unknown, malformed, expired, used, or invalidated tokens all return the same `400 INVALID_PASSWORD_RESET_TOKEN` error envelope; do not disclose token state or account identity. Request-schema failures return `400 VALIDATION_ERROR`.
+- In a single READ COMMITTED transaction, acquire the user auth-operation advisory lock, lock all user sessions in deterministic order, lock/recheck the active user and token, consume the token conditionally, update the password hash, invalidate any other unused reset tokens, and revoke all unrevoked sessions plus state-active refresh-token rows with `PASSWORD_RESET`. Roll back all effects if any step fails.
+- The reset operation shares the advisory lock with login, refresh, and password change. Concurrent confirmation of one token permits at most one success. A refresh/login in flight before reset either commits first and is then revoked, or observes the reset state and cannot issue renewable capability after reset commits.
+- Existing access JWTs are not revoked early; they remain valid until `exp`. The frontend clears any local authentication on successful reset and navigates to sign-in.
+
 ---
 
 ## 4. Mobile experience
@@ -147,6 +180,15 @@ For session-revocation writes that target state-active refresh capability, the a
 - Use virtualized list rendering and stable callbacks. The session cursor is passed back unchanged; the client does not interpret it.
 - Localize labels, status/reason text, errors, and confirmation copy in Persian and English. Persian is the default and RTL; English is LTR. Use semantic light/dark theme tokens, platform-appropriate back behavior, safe areas, accessible roles/labels/selected/busy state, visible focus, and touch targets of at least the project's 48dp token.
 - Timestamps are formatted for the selected locale; the API and persisted values remain ISO-8601.
+
+### 4.2 Password-recovery experience
+
+- The login screen links to an unauthenticated email-request screen. A valid request always shows the same generic confirmation; never vary copy or navigation based on account existence.
+- The email link opens the Expo Router `/password-reset-confirm` route through the configured `taskflow` scheme (default `taskflow://password-reset-confirm`) or a configured HTTPS association and carries the one-time token in a `token` query parameter. The request screen is `/password-reset`. Missing/invalid links show a localized recovery path without exposing the token.
+- The reset screen asks for a new password and confirmation, allows password-manager autofill and paste, provides visibility toggles, and validates the shared 12–128 Unicode-code-point policy without trimming. Mismatch and field errors appear next to the relevant input.
+- Invalid/expired/used links use one localized message and offer a new reset request. Network/rate-limit errors offer retry and retain entered values. Submission has visible busy feedback and prevents duplicate presses.
+- On success, clear the password fields and navigate to sign-in with a localized success notice. Do not create or preserve an authenticated session.
+- Persian-first RTL, English LTR, light/dark theme tokens, safe-area/keyboard behavior, accessibility labels/live regions, and minimum project touch targets match existing auth screens.
 
 ---
 
@@ -179,13 +221,17 @@ The checked boxes below have executed unit or screen-test evidence at the approv
 - [x] **AC-ASM-18 — RTL/LTR and themes:** Persian RTL and English LTR, plus light and dark theme states, are covered at the screen boundary.
 - [ ] **AC-ASM-19 — Accessibility/responsiveness:** labels, hints, focus order, busy/selected/disabled states, touch targets, safe areas, dynamic text, and error announcements are preserved.
 
-### 5.3 Password recovery — blocked criteria
+### 5.3 Password recovery
 
-- [BLOCKED] **AC-PWR-01 — Delivery:** approve channel/provider/sender and app or web destination/code-entry flow before a user can receive a token.
-- [BLOCKED] **AC-PWR-02 — Lifecycle:** approve TTL, storage, single-use/reuse behavior, multiple-token policy, and invalidation/replacement rules before token issuance/confirmation is implemented.
-- [BLOCKED] **AC-PWR-03 — Request/confirmation outcomes:** freeze success/error statuses, messages, enumeration behavior, and user-facing retry states beyond the currently documented generic request outcome.
-- [BLOCKED] **AC-PWR-04 — Reset transaction:** when the preceding decisions are approved, update the password and revoke all sessions/refresh capability with `PASSWORD_RESET` atomically; keep existing access tokens valid until `exp`.
-- [BLOCKED] **AC-PWR-05 — User flow:** implement localized, accessible request/confirmation UI only after the delivery/token destination is approved.
+- [x] **AC-PWR-01 — Non-enumerating request:** every syntactically valid email returns the exact same `202` status/body for active, inactive, and unknown accounts; only active accounts receive a link. Unit service and mounted-route tests cover active, inactive, and unknown paths and the immediate generic response.
+- [ ] **AC-PWR-02 — Secure token:** tokens use 256-bit CSPRNG material, are persisted only as SHA-256 hashes, expire at the configured TTL (30-minute default), and cannot be reused. Generation, digest, and TTL unit assertions pass; persisted-at-rest and consumption behavior await the guarded PostgreSQL test seam.
+- [ ] **AC-PWR-03 — Replacement policy:** issuing a new link invalidates all previous unused tokens and at most one unused token per account remains active. Database uniqueness/replacement behavior awaits the guarded PostgreSQL test seam.
+- [ ] **AC-PWR-04 — Atomic reset:** consuming a valid token, updating the password, invalidating other unused tokens, and revoking all sessions/state-active refresh tokens with `PASSWORD_RESET` are one transaction; failures roll back. Database transaction/rollback behavior awaits the guarded PostgreSQL test seam.
+- [ ] **AC-PWR-05 — Concurrency:** competing confirmation requests for one token result in at most one successful reset; concurrent login/refresh cannot leave a renewable session after reset commits. Database concurrency behavior awaits the guarded PostgreSQL test seam.
+- [x] **AC-PWR-06 — Error privacy:** request-schema errors use `400 VALIDATION_ERROR`; unverifiable token values that pass schema validation share `400 INVALID_PASSWORD_RESET_TOKEN`; secrets are absent from responses and generic audit events. Service and mounted-route unit tests pass.
+- [x] **AC-PWR-07 — SMTP:** environment configuration supports SMTP host/port/TLS/optional auth/sender and link base; templates contain equivalent HTML/plain text; tests inject a fake sender and require no SMTP credentials/server. Backend unit tests pass.
+- [x] **AC-PWR-08 — Frontend flow:** forgot-password request displays a generic confirmation; incoming links resolve the token into confirmation state without rendering it; password and confirmation validate; success clears fields and local authentication, then navigates to sign-in; errors have a retry path. API, screen, and Expo Router tests pass.
+- [x] **AC-PWR-09 — UI quality:** Persian RTL and English LTR, light/dark themes, labels, autofill/paste, visible loading, accessible errors, safe areas, and touch targets are covered by rendered-screen tests.
 
 ---
 
@@ -194,5 +240,5 @@ The checked boxes below have executed unit or screen-test evidence at the approv
 - Feature 04 Dashboard metrics, data flow, and business logic are not dependencies and must remain untouched unless a separately documented and approved dependency is provided.
 - Feature 05 Password Change remains unchanged; its current-session retention and `PASSWORD_CHANGE` reasons are not reused for password reset or session-management policy.
 - Feature 01 continues to own core registration/login/refresh/logout and token validation; Feature 06 adds only the separately approved session endpoints.
-- The `PASSWORD_RESET` revocation reason and reset endpoint sketches remain upstream dependencies, not permission to invent token delivery or lifecycle behavior.
-- OQ-11 (durable audit storage) and OQ-21 (approved brute-force/rate-limit policy) remain open. Feature 06 does not claim to resolve them or add a new durable audit system.
+- Password reset uses `PASSWORD_RESET` for all unrevoked sessions and state-active refresh-token capability; it does not reuse Feature 05's current-session retention behavior.
+- OQ-11 (durable audit storage) and OQ-21 (approved brute-force/rate-limit policy) remain open. Feature 06 uses the existing per-IP auth limiter and does not claim to resolve distributed abuse controls or add a durable audit system.
