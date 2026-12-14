@@ -11,6 +11,7 @@ import { authApi } from "../../src/features/auth/api/auth-api";
 import { MoreScreen } from "../../src/features/auth/screens/MoreScreen";
 import { AuthProvider, useAuth } from "../../src/features/auth/state/AuthProvider";
 import { tokenStorage } from "../../src/features/auth/storage/token-storage";
+import { preferencesStorage } from "../../src/features/auth/storage/preferences";
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { darkColors, lightColors } from "../../src/theme/tokens";
@@ -65,6 +66,9 @@ describe("MoreScreen preferences", () => {
     expect(screen.getByTestId("language-option-en").props.accessibilityState).toEqual({
       selected: true,
     });
+    await waitFor(async () =>
+      expect(await preferencesStorage.getLocale()).toBe("en"),
+    );
   });
 
   it("shows the authenticated display name on the account surface", async () => {
@@ -123,6 +127,16 @@ describe("MoreScreen preferences", () => {
         .backgroundColor,
     ).toBe(lightColors.background);
 
+    await fireEvent.press(screen.getByTestId("theme-option-system"));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("theme-option-system").props.accessibilityState,
+      ).toMatchObject({ selected: true }),
+    );
+    await waitFor(async () =>
+      expect(await preferencesStorage.getThemeMode()).toBe("system"),
+    );
+
     await fireEvent.press(screen.getByTestId("theme-option-dark"));
 
     await waitFor(() => {
@@ -134,5 +148,8 @@ describe("MoreScreen preferences", () => {
           .backgroundColor,
       ).toBe(darkColors.background);
     });
+    await waitFor(async () =>
+      expect(await preferencesStorage.getThemeMode()).toBe("dark"),
+    );
   });
 });

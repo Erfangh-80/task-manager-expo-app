@@ -16,9 +16,11 @@ import { authErrorKey } from "../error-message";
 import { mapServerValidationError } from "../form-errors";
 import { useAuth } from "../state/AuthProvider";
 import {
+  DEFAULT_TIMEZONE,
   validateDisplayName,
   validateEmail,
   validatePassword,
+  validateTimezone,
 } from "../validation";
 
 export function RegisterScreen() {
@@ -30,13 +32,16 @@ export function RegisterScreen() {
   const displayNameRef = useRef<ComponentRef<typeof TextInput>>(null);
   const emailRef = useRef<ComponentRef<typeof TextInput>>(null);
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const timezoneRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE);
   const [emailError, setEmailError] = useState<MessageKey | null>(null);
   const [passwordError, setPasswordError] = useState<MessageKey | null>(null);
   const [displayNameError, setDisplayNameError] = useState<MessageKey | null>(null);
+  const [timezoneError, setTimezoneError] = useState<MessageKey | null>(null);
   const [formError, setFormError] = useState<MessageKey | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -44,6 +49,7 @@ export function RegisterScreen() {
     nextDisplayNameError: MessageKey | null,
     nextEmailError: MessageKey | null,
     nextPasswordError: MessageKey | null,
+    nextTimezoneError: MessageKey | null,
   ): void {
     if (nextDisplayNameError) {
       displayNameRef.current?.focus();
@@ -51,6 +57,8 @@ export function RegisterScreen() {
       emailRef.current?.focus();
     } else if (nextPasswordError) {
       passwordRef.current?.focus();
+    } else if (nextTimezoneError) {
+      timezoneRef.current?.focus();
     }
   }
 
@@ -72,21 +80,35 @@ export function RegisterScreen() {
     setFormError(null);
   }
 
+  function handleTimezoneChange(value: string): void {
+    setTimezone(value);
+    setTimezoneError(null);
+    setFormError(null);
+  }
+
   async function onSubmit(): Promise<void> {
     const nextEmailError = validateEmail(email);
     const nextPasswordError = validatePassword(password);
     const nextDisplayNameError = validateDisplayName(displayName);
+    const nextTimezoneError = validateTimezone(timezone);
 
     setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
     setDisplayNameError(nextDisplayNameError);
+    setTimezoneError(nextTimezoneError);
 
-    if (nextEmailError || nextPasswordError || nextDisplayNameError) {
+    if (
+      nextEmailError ||
+      nextPasswordError ||
+      nextDisplayNameError ||
+      nextTimezoneError
+    ) {
       setFormError("auth.errors.validation");
       focusFirstInvalid(
         nextDisplayNameError,
         nextEmailError,
         nextPasswordError,
+        nextTimezoneError,
       );
       return;
     }
@@ -95,10 +117,13 @@ export function RegisterScreen() {
     setFormError(null);
 
     try {
+      const normalizedTimezone = timezone.trim();
+
       await register({
         email: email.trim(),
         password,
         displayName: displayName.trim(),
+        ...(normalizedTimezone ? { timezone: normalizedTimezone } : {}),
       });
       router.replace({
         pathname: "/(auth)/login",
@@ -116,11 +141,13 @@ export function RegisterScreen() {
           setEmailError(mapping.fieldErrors.email ?? null);
           setPasswordError(mapping.fieldErrors.password ?? null);
           setDisplayNameError(mapping.fieldErrors.displayName ?? null);
+          setTimezoneError(mapping.fieldErrors.timezone ?? null);
           setFormError(mapping.formError);
           focusFirstInvalid(
             mapping.fieldErrors.displayName ?? null,
             mapping.fieldErrors.email ?? null,
             mapping.fieldErrors.password ?? null,
+            mapping.fieldErrors.timezone ?? null,
           );
         } else {
           setFormError(authErrorKey(error));
@@ -201,10 +228,27 @@ export function RegisterScreen() {
           autoCapitalize="none"
           autoComplete="new-password"
           textContentType="newPassword"
+          returnKeyType="next"
+          onSubmitEditing={() => timezoneRef.current?.focus()}
+          ltrInput
+          inputRef={passwordRef}
+        />
+        <FormField
+          label={t("auth.fields.timezone")}
+          value={timezone}
+          onChangeText={handleTimezoneChange}
+          onBlur={() => setTimezoneError(validateTimezone(timezone))}
+          placeholder={t("auth.placeholders.timezone")}
+          helper={t("auth.helpers.timezone")}
+          error={timezoneError}
+          testID="register-timezone"
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
           returnKeyType="go"
           onSubmitEditing={() => void onSubmit()}
           ltrInput
-          inputRef={passwordRef}
+          inputRef={timezoneRef}
         />
         <SubmitButton
           label={t("auth.register.submit")}
