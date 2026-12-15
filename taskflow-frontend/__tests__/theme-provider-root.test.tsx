@@ -51,12 +51,12 @@ jest.mock("../src/i18n/I18nProvider", () => {
       React.createElement(React.Fragment, null, children),
   };
 });
-jest.mock("../src/features/auth/state/AuthProvider", () => {
+jest.mock("../src/features/local-data/PersonalStoreProvider", () => {
   const React = jest.requireActual<typeof import("react")>("react");
-
   return {
-    AuthProvider: ({ children }: { children?: React.ReactNode }) =>
+    PersonalStoreProvider: ({ children }: { children?: React.ReactNode }) =>
       React.createElement(React.Fragment, null, children),
+    useOptionalPersonalStore: () => null,
   };
 });
 

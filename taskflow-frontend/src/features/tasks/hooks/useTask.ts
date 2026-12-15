@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { ApiError } from "../../../lib/api-client";
-import { createTasksApi } from "../api/tasks-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalTasksApi } from "../../local-data/local-apis";
+import { PersonalStoreError } from "../../../lib/personal-store-error";
 import type { Task } from "../types";
 
 export type TaskStatusState = "loading" | "success" | "error";
@@ -16,18 +16,15 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function useTask(id: string | undefined) {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createTasksApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalTasksApi(store), [store]);
 
   const [task, setTask] = useState<Task | null>(null);
   const [status, setStatus] = useState<TaskStatusState>(
     id ? "loading" : "error",
   );
   const [error, setError] = useState<unknown>(
-    id ? null : new ApiError(400, "VALIDATION_ERROR", "Missing task id"),
+    id ? null : new PersonalStoreError(400, "VALIDATION_ERROR", "Missing task id"),
   );
 
   const requestIdRef = useRef(0);
@@ -70,7 +67,7 @@ export function useTask(id: string | undefined) {
   const reload = useCallback(async (): Promise<void> => {
     if (!id) {
       setStatus("error");
-      setError(new ApiError(400, "VALIDATION_ERROR", "Missing task id"));
+      setError(new PersonalStoreError(400, "VALIDATION_ERROR", "Missing task id"));
       return;
     }
 

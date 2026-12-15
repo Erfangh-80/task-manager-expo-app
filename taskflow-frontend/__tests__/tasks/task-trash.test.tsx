@@ -5,7 +5,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 import { TrashScreen } from "../../src/features/tasks/screens/TrashScreen";
 import type { Task } from "../../src/features/tasks/types";
 
@@ -19,20 +19,12 @@ const mockApi = {
   restore: jest.fn(),
 };
 
-jest.mock("../../src/features/tasks/api/tasks-api", () => ({
-  createTasksApi: () => mockApi,
-}));
-
 jest.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
   getPermissionsAsync: jest.fn().mockResolvedValue({ granted: false, status: "denied" }),
   getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
   scheduleNotificationAsync: jest.fn().mockResolvedValue("notification-id"),
   cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
 }));
 
 const router = (globalThis as {
@@ -56,8 +48,14 @@ function trashedTask(id: string, title: string): Task {
   };
 }
 
+const store = createTestPersonalStore({
+  listTrash: (page, pageSize) => mockApi.listTrash(page, pageSize),
+  restoreTask: (id) => mockApi.restore(id),
+});
+const wrapper = withPersonalStore(store);
+
 function renderScreen() {
-  return render(<TrashScreen />, { wrapper: I18nProvider });
+  return render(<TrashScreen />, { wrapper });
 }
 
 beforeEach(() => {

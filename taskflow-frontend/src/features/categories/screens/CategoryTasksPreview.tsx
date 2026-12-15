@@ -16,11 +16,11 @@ import {
   textDirectionStyle,
   useI18n,
 } from "../../../i18n";
-import { createTasksApi } from "../../tasks/api/tasks-api";
+import { createLocalTasksApi } from "../../local-data/local-apis";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
 import type { Task, TaskPriority } from "../../tasks/types";
 import { formatJalaliDate } from "../../tasks/jalali";
 import { taskStatusLabelKey } from "../../tasks/components/TaskStatusBadge";
-import { useAuth } from "../../auth/state/AuthProvider";
 import { CategoriesErrorState } from "../components/CategoriesErrorState";
 import { useCategory } from "../hooks/useCategory";
 import {
@@ -56,11 +56,8 @@ export function CategoryTasksPreview({
   const { t, isRtl, locale } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createTasksApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalTasksApi(store), [store]);
   const {
     category,
     status: categoryStatus,

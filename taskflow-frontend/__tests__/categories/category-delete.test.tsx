@@ -2,8 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 
 import { CategoryFormScreen } from "../../src/features/categories/screens/CategoryFormScreen";
 import type { Category } from "../../src/features/categories/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
-import { ApiError } from "../../src/lib/api-client";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
+import { PersonalStoreError } from "../../src/lib/personal-store-error";
+
+jest.mock("../../src/features/notifications/sync-stored-task-reminders", () => ({
+  syncStoredTaskReminders: jest.fn().mockResolvedValue(undefined),
+}));
 
 const mockApi = {
   list: jest.fn(),
@@ -12,14 +16,6 @@ const mockApi = {
   update: jest.fn(),
   remove: jest.fn(),
 };
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
-}));
 
 const router = (globalThis as {
   __routerMock?: { push: jest.Mock; back: jest.Mock };
@@ -34,11 +30,15 @@ const work: Category = {
   updatedAt: "2026-12-07T10:00:00.000Z",
 };
 
+const store = createTestPersonalStore({
+  getCategory: (id) => mockApi.get(id),
+  deleteCategory: (id) => mockApi.remove(id),
+});
+const wrapper = withPersonalStore(store);
+
 async function openEditAndDeleteDialog(category: Category = work) {
   mockApi.get.mockResolvedValueOnce(category);
-  await render(<CategoryFormScreen mode="edit" categoryId="cat-1" />, {
-    wrapper: I18nProvider,
-  });
+  await render(<CategoryFormScreen mode="edit" categoryId="cat-1" />, { wrapper });
 
   await waitFor(() =>
     expect(screen.getByTestId("category-form-name")).toHaveDisplayValue("Work"),
@@ -53,6 +53,7 @@ async function openEditAndDeleteDialog(category: Category = work) {
 
 beforeEach(() => {
   Object.values(mockApi).forEach((fn) => fn.mockReset());
+  jest.requireMock("../../src/features/notifications/sync-stored-task-reminders").syncStoredTaskReminders.mockClear();
 });
 
 describe("delete category confirmation", () => {
@@ -87,12 +88,13 @@ describe("delete category confirmation", () => {
     await fireEvent.press(screen.getByTestId("category-delete-dialog-confirm"));
 
     await waitFor(() => expect(mockApi.remove).toHaveBeenCalledWith("cat-1"));
+    expect(jest.requireMock("../../src/features/notifications/sync-stored-task-reminders").syncStoredTaskReminders).toHaveBeenCalledWith(store);
     expect(router?.back).toHaveBeenCalled();
   });
 
   it("treats a 404 as already deleted and returns", async () => {
     mockApi.remove.mockRejectedValueOnce(
-      new ApiError(404, "NOT_FOUND", "Missing"),
+      new PersonalStoreError(404, "NOT_FOUND", "Missing"),
     );
     await openEditAndDeleteDialog();
 
@@ -104,14 +106,14 @@ describe("delete category confirmation", () => {
 
   it("keeps the dialog open and shows a retryable error", async () => {
     mockApi.remove.mockRejectedValueOnce(
-      new TypeError("Network request failed"),
+      new Error("SQLite write failed"),
     );
     await openEditAndDeleteDialog();
 
     await fireEvent.press(screen.getByTestId("category-delete-dialog-confirm"));
 
     await waitFor(() =>
-      expect(screen.getByText("خطای شبکه. دوباره تلاش کنید.")).toBeTruthy(),
+      expect(screen.getByText("خطایی رخ داد. دوباره تلاش کنید.")).toBeTruthy(),
     );
     expect(screen.getByTestId("category-delete-dialog")).toBeTruthy();
     expect(router?.back).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { useSegments } from "expo-router";
 import { StyleSheet } from "react-native";
 
 import { AppBottomNavigation } from "../../src/components/AppBottomNavigation";
-import { preferencesStorage } from "../../src/features/auth/storage/preferences";
+import { preferencesStorage } from "../../src/features/local-data/preferences-storage";
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 import { darkColors, lightColors } from "../../src/theme/tokens";

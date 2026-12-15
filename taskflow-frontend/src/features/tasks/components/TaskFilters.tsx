@@ -31,7 +31,7 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { SubmitButton } from "../../auth/components/SubmitButton";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
 import { isValidGregorianDateOnly } from "../jalali";

@@ -1,8 +1,8 @@
 import type { MessageKey } from "../../i18n";
-import { ApiError } from "../../lib/api-client";
+import { PersonalStoreError } from "../../lib/personal-store-error";
 
 export function categoryErrorKey(error: unknown): MessageKey {
-  if (error instanceof ApiError) {
+  if (error instanceof PersonalStoreError) {
     switch (error.code) {
       case "CATEGORY_NAME_TAKEN":
         return "categories.errors.nameTaken";
@@ -10,15 +10,9 @@ export function categoryErrorKey(error: unknown): MessageKey {
         return "categories.errors.validation";
       case "NOT_FOUND":
         return "categories.errors.notFound";
-      case "UNAUTHORIZED":
-        return "auth.errors.sessionExpired";
       default:
         return "categories.errors.generic";
     }
-  }
-
-  if (error instanceof TypeError) {
-    return "categories.errors.network";
   }
 
   return "categories.errors.generic";
@@ -55,13 +49,13 @@ function readIssues(details: unknown): ValidationIssue[] | null {
 }
 
 /**
- * Maps the server's structured `VALIDATION_ERROR` paths to category form
- * fields. Server messages are never displayed; only stable paths are used.
+ * Maps structured local-store validation paths to category form fields.
+ * Only stable field paths are used for user-facing validation.
  */
 export function mapCategoryValidationError(
   error: unknown,
 ): CategoryValidationMapping | null {
-  if (!(error instanceof ApiError) || error.code !== "VALIDATION_ERROR") {
+  if (!(error instanceof PersonalStoreError) || error.code !== "VALIDATION_ERROR") {
     return null;
   }
 

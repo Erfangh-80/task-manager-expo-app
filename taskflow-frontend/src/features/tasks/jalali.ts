@@ -68,8 +68,8 @@ export function todayGregorianDateOnly(
 
       return year && month && day ? `${year}-${month}-${day}` : "";
     } catch {
-      // An invalid/missing account timezone must not be replaced with the
-      // device timezone; an incorrect overdue label is worse than no label.
+      // An invalid or missing configured timezone must not be replaced with
+      // the device timezone; an incorrect overdue label is worse than none.
       return "";
     }
   }

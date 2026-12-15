@@ -1,9 +1,8 @@
 import { render, screen, waitFor } from "@testing-library/react-native";
 
-import { preferencesStorage } from "../../src/features/auth/storage/preferences";
 import { TasksScreen } from "../../src/features/tasks/screens/TasksScreen";
 import type { Task } from "../../src/features/tasks/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 
 const mockApi = {
   list: jest.fn(),
@@ -14,21 +13,8 @@ const mockApi = {
   listTrash: jest.fn(),
   restore: jest.fn(),
 };
-const mockRequestWithAuth = jest.fn();
-
-jest.mock("../../src/features/tasks/api/tasks-api", () => ({
-  createTasksApi: () => mockApi,
-}));
-
 jest.mock("../../src/features/tasks/hooks/useCategoryOptions", () => ({
   useCategoryOptions: () => ({ items: [], status: "success", reload: jest.fn() }),
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({
-    state: { user: null },
-    requestWithAuth: mockRequestWithAuth,
-  }),
 }));
 
 const task: Task = {
@@ -46,11 +32,19 @@ const task: Task = {
   deletedAt: null,
 };
 
+let locale: "fa" | "en" = "fa";
+const store = createTestPersonalStore({
+  listTasks: (params) => mockApi.list(params),
+  getAppPreferences: async () => ({ timezone: "Asia/Tehran", locale, themeMode: null }),
+});
+const wrapper = withPersonalStore(store);
+
 function renderScreen() {
-  return render(<TasksScreen />, { wrapper: I18nProvider });
+  return render(<TasksScreen />, { wrapper });
 }
 
 beforeEach(() => {
+  locale = "fa";
   Object.values(mockApi).forEach((fn) => fn.mockReset());
 });
 
@@ -82,7 +76,7 @@ describe("tasks RTL and LTR", () => {
   });
 
   it("renders the English layout left-to-right", async () => {
-    await preferencesStorage.setLocale("en");
+    locale = "en";
     mockApi.list.mockResolvedValue({
       items: [{ ...task, title: "Report" }],
       page: 1,

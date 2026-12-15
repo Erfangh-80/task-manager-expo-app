@@ -13,7 +13,7 @@ import type {
   Category,
   CategoryListResponse,
 } from "../../src/features/categories/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 
 const mockApi = {
   list: jest.fn(),
@@ -22,14 +22,6 @@ const mockApi = {
   update: jest.fn(),
   remove: jest.fn(),
 };
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
-}));
 
 const router = (globalThis as {
   __routerMock?: { push: jest.Mock; back: jest.Mock };
@@ -57,8 +49,11 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const store = createTestPersonalStore({ listCategories: (params) => mockApi.list(params) });
+const wrapper = withPersonalStore(store);
+
 function renderScreen() {
-  return render(<CategoriesScreen />, { wrapper: I18nProvider });
+  return render(<CategoriesScreen />, { wrapper });
 }
 
 function flattenedPressableStyle(testID: string) {
@@ -85,8 +80,7 @@ describe("CategoriesScreen", () => {
 
     await waitFor(() => expect(screen.getByText("Work")).toBeTruthy());
     expect(mockApi.list).toHaveBeenCalledWith(
-      { q: undefined, limit: 50 },
-      expect.anything(),
+      { q: undefined, limit: 50 }
     );
   });
 
@@ -211,8 +205,7 @@ describe("CategoriesScreen", () => {
     );
 
     expect(mockApi.list).toHaveBeenLastCalledWith(
-      { q: "zzz", limit: 50 },
-      expect.anything(),
+      { q: "zzz", limit: 50 }
     );
   });
 
@@ -244,8 +237,7 @@ describe("CategoriesScreen", () => {
 
     await waitFor(() => expect(screen.getByText("Work")).toBeTruthy());
     expect(mockApi.list).toHaveBeenLastCalledWith(
-      { q: undefined, limit: 50 },
-      expect.anything(),
+      { q: undefined, limit: 50 }
     );
   });
 
@@ -340,8 +332,7 @@ describe("CategoriesScreen", () => {
     await waitFor(() => expect(screen.getByText("New")).toBeTruthy());
     expect(screen.getAllByText("Old")).toHaveLength(1);
     expect(mockApi.list).toHaveBeenLastCalledWith(
-      { q: undefined, limit: 50 },
-      expect.anything(),
+      { q: undefined, limit: 50 }
     );
   });
 

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createTasksApi } from "../api/tasks-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalTasksApi } from "../../local-data/local-apis";
 import type { Task, TaskFilters, TaskPriority, TaskSort, TaskStatus } from "../types";
 import { isValidGregorianDateOnly } from "../jalali";
 
@@ -78,11 +78,8 @@ function toApiFilters(filters: TaskFilterState): TaskFilters {
 }
 
 export function useTasks() {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createTasksApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalTasksApi(store), [store]);
 
   const [items, setItems] = useState<Task[]>([]);
   const [status, setStatus] = useState<TasksStatus>("idle");

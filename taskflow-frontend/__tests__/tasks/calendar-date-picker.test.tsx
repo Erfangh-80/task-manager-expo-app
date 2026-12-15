@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { StyleSheet } from "react-native";
 
 import { CalendarDatePicker } from "../../src/features/tasks/components/CalendarDatePicker";
-import { preferencesStorage } from "../../src/features/auth/storage/preferences";
+import { preferencesStorage } from "../../src/features/local-data/preferences-storage";
 import { I18nProvider } from "../../src/i18n/I18nProvider";
 import { ThemeProvider } from "../../src/theme/ThemeProvider";
 

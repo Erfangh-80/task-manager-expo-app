@@ -1,59 +1,39 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 
 import { NotificationInboxScreen } from "../../src/features/notifications/screens/NotificationInboxScreen";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import type { NotificationInboxItem } from "../../src/features/notifications/types";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 
-const mockRequestWithAuth = jest.fn();
+const inboxItem: NotificationInboxItem = {
+  id: "notification-1",
+  type: "TASK_REMINDER",
+  taskId: "task-1",
+  taskTitle: "Prepare release",
+  dueDate: "2026-12-20",
+  createdAt: "2026-12-19T09:00:00.000Z",
+  readAt: null,
+};
 
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: mockRequestWithAuth }),
-}));
+const listNotificationInbox = jest.fn();
+const markNotificationRead = jest.fn();
+const store = createTestPersonalStore({ listNotificationInbox, markNotificationRead });
+const wrapper = withPersonalStore(store);
 
 beforeEach(() => {
-  mockRequestWithAuth.mockReset().mockImplementation(async (path: string, init?: RequestInit) => {
-    if (path === "/api/v1/notifications/inbox?limit=100") {
-      return {
-        items: [{
-          id: "notification-1",
-          type: "TASK_REMINDER",
-          taskId: "task-1",
-          taskTitle: "Prepare release",
-          dueDate: "2026-12-20",
-          createdAt: "2026-12-19T09:00:00.000Z",
-          readAt: null,
-        }],
-        unreadCount: 1,
-      };
-    }
-    if (path === "/api/v1/notifications/inbox/notification-1/read" && init?.method === "PATCH") {
-      return {
-        id: "notification-1",
-        type: "TASK_REMINDER",
-        taskId: "task-1",
-        taskTitle: "Prepare release",
-        dueDate: "2026-12-20",
-        createdAt: "2026-12-19T09:00:00.000Z",
-        readAt: "2026-12-20T09:00:00.000Z",
-      };
-    }
-    throw new Error(`Unexpected request: ${path}`);
-  });
+  listNotificationInbox.mockReset().mockResolvedValue({ items: [inboxItem], unreadCount: 1 });
+  markNotificationRead.mockReset().mockResolvedValue({ ...inboxItem, readAt: "2026-12-20T09:00:00.000Z" });
 });
 
-describe("NotificationInboxScreen", () => {
-  it("loads persisted reminders and marks an item read through authenticated HTTP", async () => {
-    await render(<NotificationInboxScreen />, { wrapper: I18nProvider });
+describe("local NotificationInboxScreen", () => {
+  it("loads persisted reminders and marks an item read through the injected store", async () => {
+    await render(<NotificationInboxScreen />, { wrapper });
 
     await waitFor(() => expect(screen.getByText("Prepare release")).toBeTruthy());
     expect(screen.getByTestId("notification-inbox-item-notification-1")).toBeTruthy();
     await fireEvent.press(screen.getByTestId("notification-inbox-mark-read-notification-1"));
 
-    await waitFor(() =>
-      expect(mockRequestWithAuth).toHaveBeenCalledWith(
-        "/api/v1/notifications/inbox/notification-1/read",
-        { method: "PATCH" },
-      ),
-    );
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith("notification-1"));
+    expect(listNotificationInbox).toHaveBeenCalledWith({ limit: 100 });
     expect(screen.queryByTestId("notification-inbox-mark-read-notification-1")).toBeNull();
   });
 });

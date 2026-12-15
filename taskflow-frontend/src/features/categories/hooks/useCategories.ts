@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createCategoriesApi } from "../api/categories-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalCategoriesApi } from "../../local-data/local-apis";
 import type { Category } from "../types";
 
 export const CATEGORIES_PAGE_SIZE = 50;
@@ -36,11 +36,8 @@ function mergeById(existing: Category[], incoming: Category[]): Category[] {
 }
 
 export function useCategories() {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createCategoriesApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalCategoriesApi(store), [store]);
 
   const [items, setItems] = useState<Category[]>([]);
   const [status, setStatus] = useState<CategoriesStatus>("idle");

@@ -8,7 +8,8 @@ import {
 } from "react";
 import type { PropsWithChildren } from "react";
 
-import { preferencesStorage } from "../features/auth/storage/preferences";
+import { preferencesStorage } from "../features/local-data/preferences-storage";
+import { useOptionalPersonalStore } from "../features/local-data/PersonalStoreProvider";
 import {
   translate,
   type Locale,
@@ -27,26 +28,32 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 const DEFAULT_LOCALE: Locale = "fa";
 
 export function I18nProvider({ children }: PropsWithChildren) {
+  const store = useOptionalPersonalStore();
   const [locale, setLocaleState] = useState<Locale>(DEFAULT_LOCALE);
 
   useEffect(() => {
     let active = true;
+    const load = store
+      ? store.getAppPreferences().then((preferences) => preferences.locale)
+      : preferencesStorage.getLocale();
 
-    void preferencesStorage.getLocale().then((stored) => {
-      if (active && stored) {
-        setLocaleState(stored);
-      }
-    });
+    void load.then((stored) => {
+      if (active && stored) setLocaleState(stored);
+    }).catch(() => undefined);
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [store]);
 
   const setLocale = useCallback((next: Locale) => {
     setLocaleState(next);
-    void preferencesStorage.setLocale(next).catch(() => undefined);
-  }, []);
+    if (store) {
+      void store.updateAppPreferences({ locale: next }).catch(() => undefined);
+    } else {
+      void preferencesStorage.setLocale(next).catch(() => undefined);
+    }
+  }, [store]);
 
   const t = useCallback(
     (key: MessageKey, params?: Record<string, string | number>) =>

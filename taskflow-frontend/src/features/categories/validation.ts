@@ -6,8 +6,8 @@ const FORBIDDEN_NAME_CONTROLS =
   /[\p{Cc}\u2028\u2029\u202A-\u202E\u2066-\u2069]/u;
 
 /**
- * Application-side mirror of the server canonicalizer. It is used only for
- * advisory form validation; the server and database remain the authority.
+ * Canonicalization shared by local form validation and the SQLite category
+ * store, so duplicate-name checks behave consistently on this device.
  */
 export function canonicalizeCategoryName(value: string): string {
   return value

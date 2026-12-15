@@ -1,3 +1,3 @@
-import { HomeScreen } from "../../features/auth/screens/HomeScreen";
+import { DashboardScreen } from "../../features/dashboard/screens/DashboardScreen";
 
-export default HomeScreen;
+export default DashboardScreen;

@@ -1,3 +1,3 @@
-import { MoreScreen } from "../../../features/auth/screens/MoreScreen";
+import { MoreScreen } from "../../../features/settings/screens/MoreScreen";
 
 export default MoreScreen;

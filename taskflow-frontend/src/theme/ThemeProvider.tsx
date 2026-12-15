@@ -9,7 +9,8 @@ import {
 import type { PropsWithChildren } from "react";
 import { useColorScheme } from "react-native";
 
-import { preferencesStorage } from "../features/auth/storage/preferences";
+import { preferencesStorage } from "../features/local-data/preferences-storage";
+import { useOptionalPersonalStore } from "../features/local-data/PersonalStoreProvider";
 import {
   getTheme,
   lightTheme,
@@ -45,30 +46,33 @@ interface ThemeProviderProps extends PropsWithChildren {
 
 export function ThemeProvider({ children, initialMode }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
+  const store = useOptionalPersonalStore();
   const [mode, setModeState] = useState<ThemeMode>(initialMode ?? "system");
 
   useEffect(() => {
-    if (initialMode) {
-      return;
-    }
-
+    if (initialMode) return;
     let active = true;
+    const load = store
+      ? store.getAppPreferences().then((preferences) => preferences.themeMode)
+      : preferencesStorage.getThemeMode();
+    void load.then((stored) => {
+      if (active && stored) setModeState(stored);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [initialMode, store]);
 
-    void preferencesStorage.getThemeMode().then((stored) => {
-      if (active && stored) {
-        setModeState(stored);
-      }
-    });
-
-    return () => {
-      active = false;
-    };
-  }, [initialMode]);
+  const persistMode = useCallback((next: ThemeMode) => {
+    if (store) {
+      void store.updateAppPreferences({ themeMode: next }).catch(() => undefined);
+    } else {
+      void preferencesStorage.setThemeMode(next).catch(() => undefined);
+    }
+  }, [store]);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
-    void preferencesStorage.setThemeMode(next).catch(() => undefined);
-  }, []);
+    persistMode(next);
+  }, [persistMode]);
 
   const resolvedMode: ResolvedThemeMode =
     mode === "system" ? (systemScheme === "dark" ? "dark" : "light") : mode;
@@ -84,10 +88,10 @@ export function ThemeProvider({ children, initialMode }: ThemeProviderProps) {
           : current;
       const next: ResolvedThemeMode = resolved === "dark" ? "light" : "dark";
 
-      void preferencesStorage.setThemeMode(next).catch(() => undefined);
+      persistMode(next);
       return next;
     });
-  }, [systemScheme]);
+  }, [persistMode, systemScheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
