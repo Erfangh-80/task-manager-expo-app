@@ -4,9 +4,9 @@ import type { MessageKey } from "../../../i18n";
 import { textDirectionStyle, useI18n } from "../../../i18n";
 import { spacing, typography, type ColorTokens } from "../../../theme/tokens";
 import { useThemedStyles } from "../../../theme/ThemeProvider";
-import { FormError } from "../../auth/components/FormError";
-import { FormField } from "../../auth/components/FormField";
-import { SubmitButton } from "../../auth/components/SubmitButton";
+import { FormError } from "../../../components/forms/FormError";
+import { FormField } from "../../../components/forms/FormField";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 import { ColorPicker } from "./ColorPicker";
 import {
   CATEGORY_NAME_MAX_LENGTH,

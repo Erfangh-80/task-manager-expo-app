@@ -1,9 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createNotificationsApi } from "../../notifications/api/notifications-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalTasksApi, createLocalNotificationsApi } from "../../local-data/local-apis";
 import { syncTaskReminder } from "../../notifications/reminder-scheduler";
-import { createTasksApi } from "../api/tasks-api";
 import type { Task } from "../types";
 
 export const TRASH_PAGE_SIZE = 20;
@@ -19,15 +18,9 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function useTrashTasks() {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createTasksApi(requestWithAuth),
-    [requestWithAuth],
-  );
-  const notificationsApi = useMemo(
-    () => createNotificationsApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalTasksApi(store), [store]);
+  const notificationsApi = useMemo(() => createLocalNotificationsApi(store), [store]);
 
   const [items, setItems] = useState<Task[]>([]);
   const [status, setStatus] = useState<TrashStatus>("idle");

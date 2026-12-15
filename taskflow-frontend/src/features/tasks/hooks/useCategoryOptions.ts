@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createCategoriesApi } from "../../categories/api/categories-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalCategoriesApi } from "../../local-data/local-apis";
 import type { Category } from "../../categories/types";
 
 export type CategoryOptionsStatus = "loading" | "success" | "error";
@@ -15,11 +15,8 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function useCategoryOptions() {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createCategoriesApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalCategoriesApi(store), [store]);
 
   const [items, setItems] = useState<Category[]>([]);
   const [status, setStatus] = useState<CategoryOptionsStatus>("loading");

@@ -13,8 +13,8 @@ export function textDirectionStyle(isRtl: boolean): TextStyle {
 }
 
 /**
- * Inputs that contain machine-readable values (email, password) stay LTR even
- * when the surrounding interface is Persian. Everything else follows the UI.
+ * Machine-readable values can opt into LTR even when the surrounding interface
+ * is Persian. Otherwise, input direction follows the UI.
  */
 export function inputDirectionStyle(
   isRtl: boolean,

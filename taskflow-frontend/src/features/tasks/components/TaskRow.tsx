@@ -37,14 +37,14 @@ export const TaskRow = memo(function TaskRow({
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl, locale } = useI18n();
-  const accountToday = timeZone
+  const localToday = timeZone
     ? todayGregorianDateOnly(new Date(), timeZone)
     : "";
   const overdue =
-    accountToday.length > 0 &&
+    localToday.length > 0 &&
     task.dueDate !== null &&
     task.status !== "DONE" &&
-    task.dueDate < accountToday;
+    task.dueDate < localToday;
   const dueLabel = task.dueDate ? formatJalaliDate(task.dueDate, locale) : "";
   const categories = task.categories.slice(0, 2);
   const extraCategories = task.categories.length - categories.length;

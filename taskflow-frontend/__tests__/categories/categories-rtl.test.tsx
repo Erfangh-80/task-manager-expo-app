@@ -1,10 +1,9 @@
 import { render, screen, waitFor } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 
-import { preferencesStorage } from "../../src/features/auth/storage/preferences";
 import { CategoriesScreen } from "../../src/features/categories/screens/CategoriesScreen";
 import type { Category } from "../../src/features/categories/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 
 const mockApi = {
   list: jest.fn(),
@@ -13,14 +12,6 @@ const mockApi = {
   update: jest.fn(),
   remove: jest.fn(),
 };
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
-}));
 
 const work: Category = {
   id: "cat-1",
@@ -31,11 +22,19 @@ const work: Category = {
   updatedAt: "2026-12-07T10:00:00.000Z",
 };
 
+let locale: "fa" | "en" = "fa";
+const store = createTestPersonalStore({
+  listCategories: (params) => mockApi.list(params),
+  getAppPreferences: async () => ({ timezone: "Asia/Tehran", locale, themeMode: null }),
+});
+const wrapper = withPersonalStore(store);
+
 function renderScreen() {
-  return render(<CategoriesScreen />, { wrapper: I18nProvider });
+  return render(<CategoriesScreen />, { wrapper });
 }
 
 beforeEach(() => {
+  locale = "fa";
   Object.values(mockApi).forEach((fn) => fn.mockReset());
 });
 
@@ -66,7 +65,7 @@ describe("categories RTL and LTR", () => {
   });
 
   it("renders the English layout left-to-right", async () => {
-    await preferencesStorage.setLocale("en");
+    locale = "en";
     mockApi.list.mockResolvedValueOnce({
       items: [{ ...work, name: "Work" }],
       nextCursor: null,

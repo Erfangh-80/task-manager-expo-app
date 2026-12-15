@@ -6,9 +6,9 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 import { TasksScreen } from "../../src/features/tasks/screens/TasksScreen";
-import { ApiError } from "../../src/lib/api-error";
+import { PersonalStoreError } from "../../src/lib/personal-store-error";
 import type {
   Task,
   TaskListResponse,
@@ -24,22 +24,7 @@ const mockApi = {
   restore: jest.fn(),
 };
 const mockCategoryApi = { list: jest.fn() };
-const mockRequestWithAuth = jest.fn();
 
-jest.mock("../../src/features/tasks/api/tasks-api", () => ({
-  createTasksApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockCategoryApi,
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({
-    state: { user: { timezone: "Asia/Tehran" } },
-    requestWithAuth: mockRequestWithAuth,
-  }),
-}));
 
 const router = (globalThis as {
   __routerMock?: { push: jest.Mock; back: jest.Mock };
@@ -83,8 +68,14 @@ function dateOnlyFromLocalToday(daysFromToday = 0): string {
   return date.toISOString().slice(0, 10);
 }
 
+const store = createTestPersonalStore({
+  listTasks: (params) => mockApi.list(params),
+  listCategories: (params) => mockCategoryApi.list(params),
+});
+const wrapper = withPersonalStore(store);
+
 function renderScreen() {
-  return render(<TasksScreen />, { wrapper: I18nProvider });
+  return render(<TasksScreen />, { wrapper });
 }
 
 beforeEach(() => {
@@ -140,8 +131,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "DONE", priority: "HIGH" }),
-        expect.anything(),
+        expect.objectContaining({ status: "DONE", priority: "HIGH" })
       ),
     );
     expect(screen.getByTestId("tasks-filter-count-value").props.children).toBe(2);
@@ -159,8 +149,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() => expect(screen.getByText("Write report")).toBeTruthy());
     expect(mockApi.list).toHaveBeenCalledWith(
-      expect.objectContaining({ page: 1, pageSize: 20 }),
-      expect.anything(),
+      expect.objectContaining({ page: 1, pageSize: 20 })
     );
   });
 
@@ -241,7 +230,7 @@ describe("TasksScreen", () => {
     mockApi.list
       .mockResolvedValueOnce(page([task("task-1", "Existing task")]))
       .mockRejectedValueOnce(
-        new ApiError(
+        new PersonalStoreError(
           400,
           "VALIDATION_ERROR",
           "Search query must contain searchable characters",
@@ -259,8 +248,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() => expect(screen.getByTestId("tasks-error")).toBeTruthy());
     expect(mockApi.list).toHaveBeenLastCalledWith(
-      expect.objectContaining({ q: "\u064B", page: 1, pageSize: 20 }),
-      expect.anything(),
+      expect.objectContaining({ q: "\u064B", page: 1, pageSize: 20 })
     );
 
     await fireEvent.press(screen.getByTestId("tasks-error-retry"));
@@ -285,8 +273,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "DONE" }),
-        expect.anything(),
+        expect.objectContaining({ status: "DONE" })
       ),
     );
   });
@@ -316,8 +303,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ overdue: true, today: undefined }),
-        expect.anything(),
+        expect.objectContaining({ overdue: true, today: undefined })
       ),
     );
   });
@@ -340,8 +326,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ categoryId: "cat-1" }),
-        expect.anything(),
+        expect.objectContaining({ categoryId: "cat-1" })
       ),
     );
   });
@@ -380,13 +365,11 @@ describe("TasksScreen", () => {
     );
     expect(mockCategoryApi.list).toHaveBeenNthCalledWith(
       1,
-      { limit: 100 },
-      expect.anything(),
+      { limit: 100 }
     );
     expect(mockCategoryApi.list).toHaveBeenNthCalledWith(
       2,
-      { limit: 100, cursor: "cursor-100" },
-      expect.anything(),
+      { limit: 100, cursor: "cursor-100" }
     );
   });
 
@@ -407,8 +390,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ dueDate: today }),
-        expect.anything(),
+        expect.objectContaining({ dueDate: today })
       ),
     );
 
@@ -427,8 +409,7 @@ describe("TasksScreen", () => {
           dueDate: undefined,
           dueFrom: today,
           dueTo: tomorrow,
-        }),
-        expect.anything(),
+        })
       ),
     );
   });
@@ -479,8 +460,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "TODO" }),
-        expect.anything(),
+        expect.objectContaining({ status: "TODO" })
       ),
     );
 
@@ -490,8 +470,7 @@ describe("TasksScreen", () => {
 
     await waitFor(() =>
       expect(mockApi.list).toHaveBeenCalledWith(
-        expect.objectContaining({ status: undefined, priority: undefined }),
-        expect.anything(),
+        expect.objectContaining({ status: undefined, priority: undefined })
       ),
     );
     expect(screen.queryByTestId("tasks-filter-count")).toBeNull();

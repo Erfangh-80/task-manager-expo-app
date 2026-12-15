@@ -5,7 +5,7 @@ import {
   waitFor,
 } from "@testing-library/react-native";
 
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
 import { TaskFormScreen } from "../../src/features/tasks/screens/TaskFormScreen";
 import type { Task } from "../../src/features/tasks/types";
 
@@ -23,14 +23,6 @@ const mockCategoriesApi = {
   list: jest.fn(),
 };
 
-jest.mock("../../src/features/tasks/api/tasks-api", () => ({
-  createTasksApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockCategoriesApi,
-}));
-
 jest.mock("expo-notifications", () => ({
   SchedulableTriggerInputTypes: { DATE: "date" },
   getPermissionsAsync: jest.fn().mockResolvedValue({
@@ -41,10 +33,6 @@ jest.mock("expo-notifications", () => ({
   getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
   scheduleNotificationAsync: jest.fn().mockResolvedValue("notification-id"),
   cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
 }));
 
 const router = (globalThis as {
@@ -69,14 +57,22 @@ function task(overrides: Partial<Task> = {}): Task {
   };
 }
 
+const store = createTestPersonalStore({
+  listTasks: (params) => mockApi.list(params),
+  getTask: (id) => mockApi.get(id),
+  createTask: (input) => mockApi.create(input),
+  updateTask: (id, input) => mockApi.update(id, input),
+  moveTaskToTrash: (id) => mockApi.remove(id),
+  listCategories: (params) => mockCategoriesApi.list(params),
+});
+const wrapper = withPersonalStore(store);
+
 function renderCreate() {
-  return render(<TaskFormScreen mode="create" />, { wrapper: I18nProvider });
+  return render(<TaskFormScreen mode="create" />, { wrapper });
 }
 
 function renderEdit() {
-  return render(<TaskFormScreen mode="edit" taskId="task-1" />, {
-    wrapper: I18nProvider,
-  });
+  return render(<TaskFormScreen mode="edit" taskId="task-1" />, { wrapper });
 }
 
 beforeEach(() => {
@@ -181,7 +177,6 @@ describe("TaskFormScreen create", () => {
     expect(mockCategoriesApi.list).toHaveBeenNthCalledWith(
       2,
       { limit: 100, cursor: "cursor-100" },
-      expect.anything(),
     );
   });
 
@@ -333,9 +328,9 @@ describe("TaskFormScreen edit", () => {
   });
 
   it("shows a not-found state for a missing task", async () => {
-    const { ApiError } = jest.requireActual("../../src/lib/api-client");
+    const { PersonalStoreError } = jest.requireActual("../../src/lib/personal-store-error");
     mockApi.get.mockRejectedValue(
-      new ApiError(404, "NOT_FOUND", "Task not found"),
+      new PersonalStoreError(404, "NOT_FOUND", "Task not found"),
     );
 
     await renderEdit();

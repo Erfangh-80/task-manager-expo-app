@@ -17,7 +17,7 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog";
 import { IconButton } from "../../../components/ui/IconButton";
 import type { MessageKey } from "../../../i18n";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
-import { ApiError } from "../../../lib/api-client";
+import { PersonalStoreError } from "../../../lib/personal-store-error";
 import {
   layout,
   radii,
@@ -26,8 +26,8 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createTasksApi } from "../api/tasks-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalTasksApi, createLocalNotificationsApi } from "../../local-data/local-apis";
 import { TaskForm } from "../components/TaskForm";
 import { TasksErrorState } from "../components/TasksErrorState";
 import {
@@ -36,7 +36,6 @@ import {
 } from "../error-message";
 import { useCategoryOptions } from "../hooks/useCategoryOptions";
 import { useTask } from "../hooks/useTask";
-import { createNotificationsApi } from "../../notifications/api/notifications-api";
 import {
   cancelTaskReminder,
   syncTaskReminder,
@@ -95,15 +94,9 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
 
   const { t, isRtl } = useI18n();
   const router = useRouter();
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createTasksApi(requestWithAuth),
-    [requestWithAuth],
-  );
-  const notificationsApi = useMemo(
-    () => createNotificationsApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalTasksApi(store), [store]);
+  const notificationsApi = useMemo(() => createLocalNotificationsApi(store), [store]);
   const categoryOptions = useCategoryOptions();
 
   const syncTaskReminderForUser = useCallback(
@@ -228,7 +221,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
 
       router.back();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "NOT_FOUND") {
+      if (caught instanceof PersonalStoreError && caught.code === "NOT_FOUND") {
         setFormError("tasks.errors.notFound");
         router.back();
       } else {
@@ -286,7 +279,7 @@ function TaskFormBody({ mode, task }: TaskFormBodyProps) {
       setDeleteVisible(false);
       router.back();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "NOT_FOUND") {
+      if (caught instanceof PersonalStoreError && caught.code === "NOT_FOUND") {
         setDeleteVisible(false);
         router.back();
       } else {
@@ -462,7 +455,7 @@ function EditTaskScreen({ taskId }: { taskId: string }) {
   }
 
   if (status === "error" || !task) {
-    const notFound = error instanceof ApiError && error.code === "NOT_FOUND";
+    const notFound = error instanceof PersonalStoreError && error.code === "NOT_FOUND";
 
     return (
       <View

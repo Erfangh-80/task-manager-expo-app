@@ -1,22 +1,16 @@
 import type { MessageKey } from "../../i18n";
-import { ApiError } from "../../lib/api-client";
+import { PersonalStoreError } from "../../lib/personal-store-error";
 
 export function taskErrorKey(error: unknown): MessageKey {
-  if (error instanceof ApiError) {
+  if (error instanceof PersonalStoreError) {
     switch (error.code) {
       case "VALIDATION_ERROR":
         return "tasks.errors.validation";
       case "NOT_FOUND":
         return "tasks.errors.notFound";
-      case "UNAUTHORIZED":
-        return "auth.errors.sessionExpired";
       default:
         return "tasks.errors.generic";
     }
-  }
-
-  if (error instanceof TypeError) {
-    return "tasks.errors.network";
   }
 
   return "tasks.errors.generic";
@@ -65,7 +59,7 @@ function readIssues(details: unknown): ValidationIssue[] | null {
 export function mapTaskValidationError(
   error: unknown,
 ): TaskValidationMapping | null {
-  if (!(error instanceof ApiError) || error.code !== "VALIDATION_ERROR") {
+  if (!(error instanceof PersonalStoreError) || error.code !== "VALIDATION_ERROR") {
     return null;
   }
 

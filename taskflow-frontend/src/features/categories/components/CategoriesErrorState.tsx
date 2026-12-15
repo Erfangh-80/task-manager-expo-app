@@ -8,7 +8,7 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles } from "../../../theme/ThemeProvider";
-import { SubmitButton } from "../../auth/components/SubmitButton";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 
 interface CategoriesErrorStateProps {
   title: string;

@@ -3,7 +3,7 @@ import { StyleSheet, Text, View } from "react-native";
 import { textDirectionStyle, useI18n } from "../../../i18n";
 import { radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
 import { useThemedStyles } from "../../../theme/ThemeProvider";
-import { SubmitButton } from "../../auth/components/SubmitButton";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 
 interface TasksEmptyStateProps {
   title: string;

@@ -10,9 +10,9 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { FormError } from "../../auth/components/FormError";
-import { FormField } from "../../auth/components/FormField";
-import { SubmitButton } from "../../auth/components/SubmitButton";
+import { FormError } from "../../../components/forms/FormError";
+import { FormField } from "../../../components/forms/FormField";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 import type { Category } from "../../categories/types";
 import type { CategoryOptionsStatus } from "../hooks/useCategoryOptions";
 import type { TaskPriority, TaskStatus } from "../types";

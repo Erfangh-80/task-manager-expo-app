@@ -2,8 +2,12 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 
 import { CategoryFormScreen } from "../../src/features/categories/screens/CategoryFormScreen";
 import type { Category } from "../../src/features/categories/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
-import { ApiError } from "../../src/lib/api-client";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
+import { PersonalStoreError } from "../../src/lib/personal-store-error";
+
+jest.mock("../../src/features/notifications/sync-stored-task-reminders", () => ({
+  syncStoredTaskReminders: jest.fn().mockResolvedValue(undefined),
+}));
 
 const mockApi = {
   list: jest.fn(),
@@ -12,14 +16,6 @@ const mockApi = {
   update: jest.fn(),
   remove: jest.fn(),
 };
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockApi,
-}));
-
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: jest.fn() }),
-}));
 
 const router = (globalThis as {
   __routerMock?: { push: jest.Mock; back: jest.Mock };
@@ -42,16 +38,20 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+const store = createTestPersonalStore({
+  getCategory: (id) => mockApi.get(id),
+  createCategory: (input) => mockApi.create(input),
+  updateCategory: (id, input) => mockApi.update(id, input),
+  deleteCategory: (id) => mockApi.remove(id),
+});
+const wrapper = withPersonalStore(store);
+
 function renderCreate() {
-  return render(<CategoryFormScreen mode="create" />, {
-    wrapper: I18nProvider,
-  });
+  return render(<CategoryFormScreen mode="create" />, { wrapper });
 }
 
 function renderEdit() {
-  return render(<CategoryFormScreen mode="edit" categoryId="cat-1" />, {
-    wrapper: I18nProvider,
-  });
+  return render(<CategoryFormScreen mode="edit" categoryId="cat-1" />, { wrapper });
 }
 
 beforeEach(() => {
@@ -121,7 +121,7 @@ describe("create category form", () => {
 
   it("shows a name error on a canonical duplicate", async () => {
     mockApi.create.mockRejectedValueOnce(
-      new ApiError(409, "CATEGORY_NAME_TAKEN", "Taken"),
+      new PersonalStoreError(409, "CATEGORY_NAME_TAKEN", "Taken"),
     );
 
     await renderCreate();
@@ -137,9 +137,9 @@ describe("create category form", () => {
     expect(router?.back).not.toHaveBeenCalled();
   });
 
-  it("maps a server validation issue to the name field", async () => {
+  it("maps a local-store validation issue to the name field", async () => {
     mockApi.create.mockRejectedValueOnce(
-      new ApiError(400, "VALIDATION_ERROR", "Invalid", {
+      new PersonalStoreError(400, "VALIDATION_ERROR", "Invalid", {
         issues: [{ path: ["name"], code: "custom", message: "invalid" }],
       }),
     );
@@ -154,9 +154,9 @@ describe("create category form", () => {
     );
   });
 
-  it("shows a retryable form error for a network failure", async () => {
+  it("shows a retryable form error for a local store failure", async () => {
     mockApi.create.mockRejectedValueOnce(
-      new TypeError("Network request failed"),
+      new Error("SQLite write failed"),
     );
 
     await renderCreate();
@@ -166,7 +166,7 @@ describe("create category form", () => {
 
     await waitFor(() =>
       expect(screen.getByTestId("category-form-error")).toHaveTextContent(
-        "خطای شبکه. دوباره تلاش کنید.",
+        "خطایی رخ داد. دوباره تلاش کنید.",
       ),
     );
   });
@@ -231,7 +231,7 @@ describe("edit category form", () => {
 
   it("shows not-found and returns when the category was deleted", async () => {
     mockApi.get.mockRejectedValueOnce(
-      new ApiError(404, "NOT_FOUND", "Missing"),
+      new PersonalStoreError(404, "NOT_FOUND", "Missing"),
     );
 
     await renderEdit();
@@ -248,7 +248,7 @@ describe("edit category form", () => {
   it("returns when a save reports the category is gone", async () => {
     mockApi.get.mockResolvedValueOnce(work);
     mockApi.update.mockRejectedValueOnce(
-      new ApiError(404, "NOT_FOUND", "Missing"),
+      new PersonalStoreError(404, "NOT_FOUND", "Missing"),
     );
 
     await renderEdit();

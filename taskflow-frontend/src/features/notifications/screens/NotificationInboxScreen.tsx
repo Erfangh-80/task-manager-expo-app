@@ -11,13 +11,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "../../../components/ui/IconButton";
-import { SubmitButton } from "../../auth/components/SubmitButton";
-import { useAuth } from "../../auth/state/AuthProvider";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalNotificationsApi } from "../../local-data/local-apis";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import { formatJalaliDate } from "../../tasks/jalali";
 import { radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { createNotificationsApi } from "../api/notifications-api";
 import type { NotificationInboxItem } from "../types";
 
 export function NotificationInboxScreen() {
@@ -27,11 +27,8 @@ export function NotificationInboxScreen() {
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createNotificationsApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalNotificationsApi(store), [store]);
 
   const [items, setItems] = useState<NotificationInboxItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);

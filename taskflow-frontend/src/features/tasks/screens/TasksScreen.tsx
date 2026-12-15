@@ -13,7 +13,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import { IconButton } from "../../../components/ui/IconButton";
-import { useAuth } from "../../auth/state/AuthProvider";
 import {
   layout,
   radii,
@@ -45,7 +44,6 @@ export function TasksScreen() {
   const styles = useThemedStyles(createStyles);
 
   const { t, isRtl } = useI18n();
-  const { state: authState } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
@@ -119,16 +117,11 @@ export function TasksScreen() {
     void clearFilters();
   }, [clearFilters]);
 
-  const accountTimeZone = authState.user?.timezone;
   const renderItem = useCallback(
     ({ item }: { item: Task }) => (
-      <TaskRow
-        task={item}
-        timeZone={accountTimeZone}
-        onPress={handleRowPress}
-      />
+      <TaskRow task={item} onPress={handleRowPress} />
     ),
-    [accountTimeZone, handleRowPress],
+    [handleRowPress],
   );
 
   const keyExtractor = useCallback((item: Task) => item.id, []);

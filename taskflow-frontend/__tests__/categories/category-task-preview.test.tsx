@@ -4,7 +4,11 @@ import { CategoriesScreen } from "../../src/features/categories/screens/Categori
 import { CategoryFormScreen } from "../../src/features/categories/screens/CategoryFormScreen";
 import { CategoryTasksPreview } from "../../src/features/categories/screens/CategoryTasksPreview";
 import type { Task } from "../../src/features/tasks/types";
-import { I18nProvider } from "../../src/i18n/I18nProvider";
+import { createTestPersonalStore, withPersonalStore } from "../helpers/local-store-provider";
+
+jest.mock("../../src/features/notifications/sync-stored-task-reminders", () => ({
+  syncStoredTaskReminders: jest.fn().mockResolvedValue(undefined),
+}));
 
 const mockCategoryApi = {
   list: jest.fn(),
@@ -16,17 +20,6 @@ const mockCategoryApi = {
 const mockTasksApi = {
   listCategoryTasks: jest.fn(),
 };
-const mockRequestWithAuth = jest.fn();
-
-jest.mock("../../src/features/categories/api/categories-api", () => ({
-  createCategoriesApi: () => mockCategoryApi,
-}));
-jest.mock("../../src/features/tasks/api/tasks-api", () => ({
-  createTasksApi: () => mockTasksApi,
-}));
-jest.mock("../../src/features/auth/state/AuthProvider", () => ({
-  useAuth: () => ({ requestWithAuth: mockRequestWithAuth }),
-}));
 
 const category = {
   id: "cat-1",
@@ -75,14 +68,23 @@ const router = (globalThis as unknown as {
   __routerMock: { back: jest.Mock; push: jest.Mock };
 }).__routerMock;
 
+const store = createTestPersonalStore({
+  listCategories: (params) => mockCategoryApi.list(params),
+  getCategory: (id) => mockCategoryApi.get(id),
+  createCategory: (input) => mockCategoryApi.create(input),
+  updateCategory: (id, input) => mockCategoryApi.update(id, input),
+  deleteCategory: (id) => mockCategoryApi.remove(id),
+  listCategoryTasks: (categoryId, page, pageSize) => mockTasksApi.listCategoryTasks(categoryId, page, pageSize),
+});
+const wrapper = withPersonalStore(store);
+
 async function renderWithProviders(node: React.ReactElement) {
-  return render(<I18nProvider>{node}</I18nProvider>);
+  return render(node, { wrapper });
 }
 
 describe("category task count preview and destructive confirmation", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRequestWithAuth.mockResolvedValue(undefined);
     mockCategoryApi.list.mockResolvedValue({ items: [category], nextCursor: null });
     mockCategoryApi.get.mockResolvedValue(category);
     mockCategoryApi.create.mockResolvedValue(category);
@@ -114,7 +116,7 @@ describe("category task count preview and destructive confirmation", () => {
     await renderWithProviders(<CategoryTasksPreview categoryId="cat-1" />);
     await waitFor(() =>
       expect(mockTasksApi.listCategoryTasks).toHaveBeenCalledWith(
-        "cat-1", 1, 50, expect.any(AbortSignal),
+        "cat-1", 1, 50,
       ),
     );
     expect(screen.getByText("Prepare review")).toBeTruthy();

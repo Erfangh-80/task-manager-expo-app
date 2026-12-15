@@ -3,12 +3,11 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { I18nProvider } from "../i18n/I18nProvider";
-import { AuthProvider } from "../features/auth/state/AuthProvider";
+import { PersonalStoreProvider } from "../features/local-data/PersonalStoreProvider";
 import { ThemeProvider, useTheme } from "../theme/ThemeProvider";
 
 function RootNavigator() {
   const { isDark } = useTheme();
-
   return (
     <>
       <StatusBar style={isDark ? "light" : "dark"} />
@@ -20,13 +19,13 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
-      <ThemeProvider>
-        <I18nProvider>
-          <AuthProvider>
+      <PersonalStoreProvider>
+        <ThemeProvider>
+          <I18nProvider>
             <RootNavigator />
-          </AuthProvider>
-        </I18nProvider>
-      </ThemeProvider>
+          </I18nProvider>
+        </ThemeProvider>
+      </PersonalStoreProvider>
     </SafeAreaProvider>
   );
 }

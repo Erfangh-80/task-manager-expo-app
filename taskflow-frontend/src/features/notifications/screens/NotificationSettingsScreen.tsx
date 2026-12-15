@@ -12,14 +12,13 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "../../../components/ui/IconButton";
-import { SubmitButton } from "../../auth/components/SubmitButton";
-import { createTasksApi } from "../../tasks/api/tasks-api";
-import { useAuth } from "../../auth/state/AuthProvider";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalTasksApi, createLocalNotificationsApi } from "../../local-data/local-apis";
 import type { MessageKey } from "../../../i18n";
 import { rowDirectionStyle, textDirectionStyle, useI18n } from "../../../i18n";
 import { layout, radii, spacing, typography, type ColorTokens } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { createNotificationsApi } from "../api/notifications-api";
 import {
   cancelAllTaskReminders,
   requestReminderPermission,
@@ -40,12 +39,9 @@ export function NotificationSettingsScreen() {
   const styles = useThemedStyles(createStyles);
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { requestWithAuth } = useAuth();
-  const notificationsApi = useMemo(
-    () => createNotificationsApi(requestWithAuth),
-    [requestWithAuth],
-  );
-  const tasksApi = useMemo(() => createTasksApi(requestWithAuth), [requestWithAuth]);
+  const store = usePersonalStore();
+  const notificationsApi = useMemo(() => createLocalNotificationsApi(store), [store]);
+  const tasksApi = useMemo(() => createLocalTasksApi(store), [store]);
 
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
   const [loading, setLoading] = useState(true);

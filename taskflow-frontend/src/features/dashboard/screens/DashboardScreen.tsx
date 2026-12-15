@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   ActivityIndicator,
-  BackHandler,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -30,9 +28,8 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useTheme, useThemedStyles } from "../../../theme/ThemeProvider";
-import { LanguageSwitch } from "../../auth/components/LanguageSwitch";
-import { SubmitButton } from "../../auth/components/SubmitButton";
-import { useAuth } from "../../auth/state/AuthProvider";
+import { LanguageSwitch } from "../../../components/LanguageSwitch";
+import { SubmitButton } from "../../../components/ui/SubmitButton";
 import { TaskRow } from "../../tasks/components/TaskRow";
 import type { Task } from "../../tasks/types";
 import { useDashboardSummary } from "../hooks/useDashboardSummary";
@@ -262,15 +259,10 @@ function TodayTasks({
 export function DashboardScreen() {
   const styles = useThemedStyles(createStyles);
   const { t, isRtl } = useI18n();
-  const { state, logout } = useAuth();
   const { theme } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { summary, status, refresh, cancel } = useDashboardSummary();
-  const displayName = state.user?.displayName?.trim() ?? "";
-  const email = state.user?.email ?? "";
-  const initial = Array.from(displayName)[0] ?? "";
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   const openTasks = useCallback(() => {
     router.push("/(app)/tasks");
@@ -288,54 +280,12 @@ export function DashboardScreen() {
     [router],
   );
 
-  const toggleAccountMenu = useCallback(() => {
-    setAccountMenuOpen((open) => !open);
-  }, []);
-  const dismissAccountMenu = useCallback(() => {
-    setAccountMenuOpen(false);
-  }, []);
-  const handleLogout = useCallback(() => {
-    dismissAccountMenu();
-    void logout();
-  }, [dismissAccountMenu, logout]);
-
   useFocusEffect(
     useCallback(() => {
       void refresh();
       return cancel;
     }, [cancel, refresh]),
   );
-
-  useEffect(() => {
-    if (!accountMenuOpen) {
-      return undefined;
-    }
-
-    const backSubscription = BackHandler.addEventListener(
-      "hardwareBackPress",
-      () => {
-        dismissAccountMenu();
-        return true;
-      },
-    );
-
-    if (Platform.OS !== "web" || typeof window === "undefined") {
-      return () => backSubscription.remove();
-    }
-
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        dismissAccountMenu();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      backSubscription.remove();
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [accountMenuOpen, dismissAccountMenu]);
 
   return (
     <View
@@ -349,24 +299,6 @@ export function DashboardScreen() {
           style={[styles.topActions, rowDirectionStyle(isRtl)]}
         >
           <LanguageSwitch />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("dashboard.accountMenu")}
-            accessibilityState={{ expanded: accountMenuOpen }}
-            testID="home-account-menu-trigger"
-            onPress={toggleAccountMenu}
-            style={({ pressed }) => [
-              styles.accountMenuTrigger,
-              accountMenuOpen && styles.accountMenuTriggerOpen,
-              pressed && styles.accountMenuTriggerPressed,
-            ]}
-          >
-            <Icon
-              name="user"
-              color={accountMenuOpen ? theme.colors.primary : theme.colors.foregroundMuted}
-              size={20}
-            />
-          </Pressable>
         </View>
       </View>
 
@@ -393,12 +325,10 @@ export function DashboardScreen() {
                 testID="dashboard-greeting"
                 style={[styles.title, textDirectionStyle(isRtl)]}
               >
-                {displayName
-                  ? t("dashboard.greeting", { name: displayName })
-                  : t("auth.home.welcome")}
+                {t("dashboard.greeting.default")}
               </Text>
               <Text style={[styles.subtitle, textDirectionStyle(isRtl)]}>
-                {t("auth.home.subtitle")}
+                {t("dashboard.localSubtitle")}
               </Text>
             </View>
 
@@ -451,7 +381,6 @@ export function DashboardScreen() {
 
             <TodayTasks
               summary={summary}
-              timeZone={state.user?.timezone}
               onTaskPress={openTask}
               onSeeAll={openTasks}
               onCreateTask={createTask}
@@ -480,85 +409,6 @@ export function DashboardScreen() {
         <DashboardLoading />
       )}
 
-      {accountMenuOpen ? (
-        <View
-          accessibilityViewIsModal
-          testID="home-account-menu-layer"
-          style={styles.accountMenuLayer}
-        >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t("dashboard.dismissAccountMenu")}
-            testID="home-account-menu-dismiss"
-            onPress={dismissAccountMenu}
-            style={styles.accountMenuDismiss}
-          />
-          <View
-            accessibilityRole="menu"
-            accessibilityLabel={t("more.account.title")}
-            testID="home-account-menu"
-            style={[
-              styles.accountMenu,
-              {
-                top: insets.top + spacing.lg + layout.minTouchTarget + spacing.sm,
-                left: isRtl ? spacing.xl : undefined,
-                right: isRtl ? undefined : spacing.xl,
-              },
-            ]}
-          >
-            <Text style={[styles.menuTitle, textDirectionStyle(isRtl)]}>
-              {t("more.account.title")}
-            </Text>
-            <View style={[styles.menuIdentity, rowDirectionStyle(isRtl)]}>
-              {displayName ? (
-                <View
-                  accessibilityElementsHidden
-                  importantForAccessibility="no-hide-descendants"
-                  testID="home-account-avatar"
-                  style={styles.avatar}
-                >
-                  <Text style={styles.avatarText}>{initial}</Text>
-                </View>
-              ) : null}
-              <View style={styles.menuIdentityText}>
-                {displayName ? (
-                  <Text
-                    testID="home-menu-signed-in-as"
-                    style={[styles.name, textDirectionStyle(isRtl)]}
-                  >
-                    {t("auth.home.signedInAs", { name: displayName })}
-                  </Text>
-                ) : null}
-                {email ? (
-                  <Text
-                    numberOfLines={2}
-                    style={[styles.email, textDirectionStyle(isRtl)]}
-                  >
-                    {email}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-            <View style={styles.menuDivider} />
-            <Pressable
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("auth.logout")}
-              testID="home-menu-logout"
-              onPress={handleLogout}
-              style={({ pressed }) => [
-                styles.menuLogout,
-                rowDirectionStyle(isRtl),
-                pressed && styles.menuLogoutPressed,
-              ]}
-            >
-              <Icon name="logout" color={theme.colors.destructive} size={20} />
-              <Text style={[styles.menuLogoutLabel, textDirectionStyle(isRtl)]}>
-                {t("auth.logout")}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
     </View>
   );
 }
@@ -581,23 +431,6 @@ function createStyles(colors: ColorTokens) {
       alignItems: "center",
       gap: spacing.sm,
       flexShrink: 0,
-    },
-    accountMenuTrigger: {
-      width: layout.minTouchTarget,
-      height: layout.minTouchTarget,
-      alignItems: "center",
-      justifyContent: "center",
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radii.pill,
-      backgroundColor: colors.surface,
-    },
-    accountMenuTriggerOpen: {
-      borderColor: colors.primaryMuted,
-      backgroundColor: colors.primarySoft,
-    },
-    accountMenuTriggerPressed: {
-      opacity: 0.76,
     },
     content: {
       flexGrow: 1,
@@ -771,91 +604,6 @@ function createStyles(colors: ColorTokens) {
     retryLabel: {
       ...typography.label,
       color: colors.destructive,
-    },
-    accountMenuLayer: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      zIndex: 100,
-      elevation: 100,
-    },
-    accountMenuDismiss: {
-      position: "absolute",
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      backgroundColor: "transparent",
-    },
-    accountMenu: {
-      position: "absolute",
-      width: 280,
-      gap: spacing.md,
-      padding: spacing.lg,
-      backgroundColor: colors.surfaceElevated,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radii.xxl,
-      borderCurve: "continuous",
-      boxShadow: shadows.elevated,
-      zIndex: 1,
-      elevation: 2,
-    },
-    menuTitle: {
-      ...typography.label,
-      color: colors.foregroundMuted,
-    },
-    menuIdentity: {
-      alignItems: "center",
-      gap: spacing.md,
-    },
-    menuIdentityText: {
-      flex: 1,
-      minWidth: 0,
-      gap: spacing.xs,
-    },
-    menuDivider: {
-      height: 1,
-      backgroundColor: colors.border,
-    },
-    menuLogout: {
-      minHeight: layout.minTouchTarget,
-      alignItems: "center",
-      gap: spacing.sm,
-      paddingHorizontal: spacing.sm,
-      borderRadius: radii.md,
-    },
-    menuLogoutPressed: {
-      backgroundColor: colors.surfaceMuted,
-    },
-    menuLogoutLabel: {
-      ...typography.label,
-      fontWeight: "700",
-      color: colors.destructive,
-    },
-    avatar: {
-      width: 48,
-      height: 48,
-      alignItems: "center",
-      justifyContent: "center",
-      borderRadius: radii.pill,
-      backgroundColor: colors.primarySoft,
-    },
-    avatarText: {
-      color: colors.primary,
-      fontSize: 20,
-      fontWeight: "800",
-    },
-    name: {
-      ...typography.body,
-      fontWeight: "700",
-      color: colors.foreground,
-    },
-    email: {
-      ...typography.small,
-      color: colors.foregroundMuted,
     },
   });
 }

@@ -21,7 +21,7 @@ import {
   textDirectionStyle,
   useI18n,
 } from "../../../i18n";
-import { ApiError } from "../../../lib/api-client";
+import { PersonalStoreError } from "../../../lib/personal-store-error";
 import {
   layout,
   radii,
@@ -30,8 +30,9 @@ import {
   type ColorTokens,
 } from "../../../theme/tokens";
 import { useThemedStyles, useTheme } from "../../../theme/ThemeProvider";
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createCategoriesApi } from "../api/categories-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
+import { createLocalCategoriesApi } from "../../local-data/local-apis";
+import { syncStoredTaskReminders } from "../../notifications/sync-stored-task-reminders";
 import { CategoryForm } from "../components/CategoryForm";
 import { CategoriesErrorState } from "../components/CategoriesErrorState";
 import {
@@ -92,11 +93,8 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
 
   const { t, isRtl } = useI18n();
   const router = useRouter();
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createCategoriesApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
+  const api = useMemo(() => createLocalCategoriesApi(store), [store]);
 
   const [name, setName] = useState(category?.name ?? "");
   const [color, setColor] = useState<string | null>(category?.color ?? null);
@@ -180,9 +178,9 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
 
       router.back();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "CATEGORY_NAME_TAKEN") {
+      if (caught instanceof PersonalStoreError && caught.code === "CATEGORY_NAME_TAKEN") {
         setNameError("categories.errors.nameTaken");
-      } else if (caught instanceof ApiError && caught.code === "NOT_FOUND") {
+      } else if (caught instanceof PersonalStoreError && caught.code === "NOT_FOUND") {
         setFormError("categories.errors.notFound");
         router.back();
       } else {
@@ -235,10 +233,11 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
 
     try {
       await api.remove(category.id);
+      await syncStoredTaskReminders(store).catch(() => undefined);
       setDeleteVisible(false);
       router.back();
     } catch (caught) {
-      if (caught instanceof ApiError && caught.code === "NOT_FOUND") {
+      if (caught instanceof PersonalStoreError && caught.code === "NOT_FOUND") {
         setDeleteVisible(false);
         router.back();
       } else {
@@ -247,7 +246,7 @@ function CategoryFormBody({ mode, category }: CategoryFormBodyProps) {
     } finally {
       setDeleting(false);
     }
-  }, [api, category, deleting, router, t]);
+  }, [api, category, deleting, router, store, t]);
 
   return (
     <>
@@ -404,7 +403,7 @@ function EditCategoryScreen({ categoryId }: { categoryId: string }) {
   }
 
   if (status === "error" || !category) {
-    const notFound = error instanceof ApiError && error.code === "NOT_FOUND";
+    const notFound = error instanceof PersonalStoreError && error.code === "NOT_FOUND";
 
     return (
       <View

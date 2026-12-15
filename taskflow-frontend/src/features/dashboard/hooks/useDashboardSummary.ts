@@ -1,7 +1,6 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 
-import { useAuth } from "../../auth/state/AuthProvider";
-import { createDashboardApi } from "../api/dashboard-api";
+import { usePersonalStore } from "../../local-data/PersonalStoreProvider";
 import type { DashboardSummary } from "../types";
 
 export type DashboardStatus = "loading" | "refreshing" | "success" | "error";
@@ -15,11 +14,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 export function useDashboardSummary() {
-  const { requestWithAuth } = useAuth();
-  const api = useMemo(
-    () => createDashboardApi(requestWithAuth),
-    [requestWithAuth],
-  );
+  const store = usePersonalStore();
 
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [status, setStatus] = useState<DashboardStatus>("loading");
@@ -45,7 +40,7 @@ export function useDashboardSummary() {
     setStatus(summaryRef.current ? "refreshing" : "loading");
 
     try {
-      const result = await api.getSummary(controller.signal);
+      const result = await store.getDashboardSummary();
 
       if (requestId !== requestIdRef.current) {
         return;
@@ -66,7 +61,7 @@ export function useDashboardSummary() {
       setError(caught);
       setStatus("error");
     }
-  }, [api]);
+  }, [store]);
 
   return { summary, status, error, refresh, cancel };
 }
